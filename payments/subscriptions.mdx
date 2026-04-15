@@ -1,0 +1,191 @@
+---
+title: "Subscriptions and Recurring Billing"
+description: "Set up recurring billing in FluentCart: configure billing intervals, trial periods, bill limits, and handle activation, renewal, and cancellation with hooks."
+---
+
+FluentCart supports recurring billing through its Subscriptions module. When a customer purchases a product variation configured as a subscription, FluentCart creates a subscription record and automatically charges the customer on each billing cycle. Stripe and PayPal both support automatic subscription renewals via their respective webhooks; Cash on Delivery also supports subscription-type products for manual billing workflows.
+
+## Enabling the Subscriptions module
+
+The Subscriptions module is included in FluentCart but must be enabled before you can create subscription products.
+
+Navigate to **FluentCart → Settings → Modules** and enable **Subscriptions**. Once enabled, subscription-related options appear on product variation settings and a dedicated **Subscriptions** section appears in the admin menu.
+
+## Creating a subscription product
+
+Subscriptions are configured at the product variation level. A single product can have both one-time and subscription variations.
+
+<Steps>
+  <Step title="Create or open a product">
+    Go to **FluentCart → Products** and create a new product or open an existing one.
+  </Step>
+  <Step title="Add or edit a variation">
+    Open the **Variations** tab and add a new variation (or edit an existing one).
+  </Step>
+  <Step title="Set the payment type to Subscription">
+    In the variation settings, change the **Payment Type** from `one_time` to `subscription`. Subscription-specific fields will appear.
+  </Step>
+  <Step title="Set the billing interval">
+    Choose how often the customer is charged. Available intervals are:
+
+    | Interval | Value |
+    |---|---|
+    | Daily | `daily` |
+    | Weekly | `weekly` |
+    | Monthly | `monthly` |
+    | Quarterly | `quarterly` |
+    | Half-yearly | `half_yearly` |
+    | Yearly | `yearly` |
+  </Step>
+  <Step title="Set bill times (optional)">
+    **Bill Times** controls how many times the customer is charged. Set to `0` for an indefinite subscription. When the bill count reaches the configured bill times, the subscription status is automatically set to `completed` and no further charges are made.
+  </Step>
+  <Step title="Set a trial period (optional)">
+    Enter the number of **Trial Days** to give customers a free trial before the first billing cycle begins. During the trial the subscription status is `trialing`.
+  </Step>
+  <Step title="Save the product">
+    Save the variation and publish the product.
+  </Step>
+</Steps>
+
+## Subscription statuses
+
+<AccordionGroup>
+  <Accordion title="active">
+    The subscription is in good standing and renewing normally.
+  </Accordion>
+  <Accordion title="trialing">
+    The customer is in their free trial period. No charge has been made for the recurring amount yet.
+  </Accordion>
+  <Accordion title="canceled">
+    The subscription has been cancelled, either by the customer, the admin, or automatically during a refund. No further renewals occur.
+  </Accordion>
+  <Accordion title="expired">
+    The subscription's validity period has ended. This is distinct from `completed` — it indicates the subscription ended without reaching its configured bill times (for example, a gateway-side cancellation or failed payment resolution).
+  </Accordion>
+  <Accordion title="on-hold / paused">
+    The subscription is temporarily paused. No renewals are attempted while in this state.
+  </Accordion>
+  <Accordion title="failing">
+    A renewal attempt failed. FluentCart sets this status when a payment retry is unsuccessful.
+  </Accordion>
+  <Accordion title="expiring">
+    The subscription is nearing the end of its configured bill times and will complete soon.
+  </Accordion>
+  <Accordion title="completed">
+    All configured bill cycles have been charged successfully. The subscription has ended normally.
+  </Accordion>
+</AccordionGroup>
+
+## Renewal billing
+
+Renewals are processed automatically by gateway webhooks (Stripe IPN, PayPal IPN). When a renewal payment is received, FluentCart:
+
+1. Creates a new child renewal order linked to the original subscription order.
+2. Creates a new transaction record for the renewal charge.
+3. Updates the subscription's `bill_count`, `next_billing_date`, and status.
+4. Dispatches the `fluent_cart/subscription_renewed` hook.
+
+If the bill count reaches the configured bill times, the subscription transitions to `completed` automatically and the `fluent_cart/subscription_eot` hook fires.
+
+## Customer portal
+
+Customers can view their active subscriptions from the customer portal dashboard on your storefront. Each subscription entry shows the product, billing interval, status, and next billing date.
+
+## Admin management
+
+From **FluentCart → Subscriptions**, administrators can:
+
+- View all subscriptions with their current status and next billing date.
+- Filter subscriptions by status, payment method, or customer.
+- Open an individual subscription to view its full transaction history.
+- Cancel a subscription, which cancels it both locally and on the payment gateway (Stripe or PayPal) when supported.
+
+### Cancelling a subscription
+
+Cancelling a subscription from the admin panel calls `cancelRemoteSubscription` on the subscription model, which cancels the subscription at the gateway level and sets the local status to `canceled`. The `fluent_cart/subscription_canceled` hook fires after cancellation.
+
+### Reactivating a subscription
+
+When an existing subscription is cancelled and the customer purchases a new subscription for the same product, FluentCart creates a new subscription record. If a subscription is manually reactivated by creating a new order and transaction, use `SubscriptionService::recordManualRenewal()` to update the subscription status to `active` and sync the bill count.
+
+## Lifecycle hooks
+
+<AccordionGroup>
+  <Accordion title="fluent_cart/subscription_activated">
+    Fires the first time a subscription is confirmed as active or trialing after initial checkout.
+
+    ```php
+    add_action('fluent_cart/subscription_activated', function ($data) {
+        $subscription = $data['subscription'];
+        $order        = $data['order'];
+        $customer     = $data['customer'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/subscription_renewed">
+    Fires after each successful renewal payment.
+
+    ```php
+    add_action('fluent_cart/subscription_renewed', function ($data) {
+        $subscription = $data['subscription'];
+        $renewalOrder = $data['order'];       // the new child renewal order
+        $mainOrder    = $data['main_order'];  // the original subscription order
+        $customer     = $data['customer'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/subscription_eot">
+    Fires when a subscription reaches its end of term (bill count equals bill times).
+
+    ```php
+    add_action('fluent_cart/subscription_eot', function ($data) {
+        $subscription = $data['subscription'];
+        $order        = $data['order'];
+        $customer     = $data['customer'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/payments/subscription_status_changed">
+    Fires whenever the subscription status changes.
+
+    ```php
+    add_action('fluent_cart/payments/subscription_status_changed', function ($data) {
+        $subscription = $data['subscription'];
+        $order        = $data['order'];
+        $customer     = $data['customer'];
+        $oldStatus    = $data['old_status'];
+        $newStatus    = $data['new_status'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="Status-specific hooks">
+    FluentCart also fires a hook for each specific status transition. These share the same payload as `fluent_cart/payments/subscription_status_changed`.
+
+    ```php
+    fluent_cart/payments/subscription_active
+    fluent_cart/payments/subscription_cancelled
+    fluent_cart/payments/subscription_paused
+    fluent_cart/payments/subscription_expired
+    fluent_cart/payments/subscription_failing
+    fluent_cart/payments/subscription_expiring
+    fluent_cart/payments/subscription_completed
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/subscription_canceled">
+    Fires when a subscription is manually cancelled from the admin panel or cancelled as part of a refund operation.
+
+    ```php
+    add_action('fluent_cart/subscription_canceled', function ($data) {
+        $subscription = $data['subscription'];
+        $order        = $data['order'];
+        $customer     = $data['customer'];
+        $reason       = $data['reason']; // string
+    });
+    ```
+
+    <Note>
+      The manual cancellation event uses `fluent_cart/subscription_canceled` (via `SubscriptionCanceled` event class), while gateway IPN-triggered cancellations use `fluent_cart/payments/subscription_cancelled` (via `syncSubscriptionStates`). Both fire, but they are distinct hooks.
+    </Note>
+  </Accordion>
+</AccordionGroup>

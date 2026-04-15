@@ -1,0 +1,621 @@
+---
+title: "REST API Endpoints for Customers"
+description: "Full reference for FluentCart REST API customer endpoints: list, create, update customers, manage addresses, and recalculate lifetime value."
+---
+
+FluentCart's customer endpoints let you list, create, and update customer records and their saved addresses. All endpoints are prefixed with `/?fluentcart-api/customers` and require an authenticated WordPress session with appropriate permissions.
+
+<Info>
+Customer lifetime value (`ltv`) is stored in cents in the `fct_customers` table. Divide by 100 to get the display value. Other customer fields such as `aov` (average order value) are stored as decimals.
+</Info>
+
+---
+
+## List customers
+
+Retrieves a paginated list of customers.
+
+```
+GET /?fluentcart-api/customers
+```
+
+**Required permission:** `customers/view`
+
+### Query parameters
+
+<ParamField query="search" type="string">
+  Search by name or email address.
+</ParamField>
+
+<ParamField query="page" type="integer" default="1">
+  Page number.
+</ParamField>
+
+<ParamField query="per_page" type="integer" default="15">
+  Results per page.
+</ParamField>
+
+<ParamField query="order_by" type="string" default="id">
+  Column to sort by. Common values: `id`, `email`, `created_at`, `ltv`.
+</ParamField>
+
+<ParamField query="order_type" type="string" default="DESC">
+  Sort direction. `ASC` or `DESC`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="customers" type="object">
+  Paginated customer collection.
+  <Expandable title="customers object">
+    <ResponseField name="data" type="array">
+      Array of customer objects.
+    </ResponseField>
+    <ResponseField name="current_page" type="integer">Current page.</ResponseField>
+    <ResponseField name="per_page" type="integer">Items per page.</ResponseField>
+    <ResponseField name="total" type="integer">Total matching customers.</ResponseField>
+    <ResponseField name="last_page" type="integer">Total pages.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/customers&search=jane&per_page=20" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Create customer
+
+Creates a new customer record.
+
+```
+POST /?fluentcart-api/customers
+```
+
+**Required permission:** `customers/manage`
+
+### Body parameters
+
+<ParamField body="first_name" type="string" required>
+  Customer's first name.
+</ParamField>
+
+<ParamField body="last_name" type="string" required>
+  Customer's last name.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Customer's email address. Must be unique.
+</ParamField>
+
+<ParamField body="status" type="string" default="active">
+  `active` or `inactive`.
+</ParamField>
+
+<ParamField body="country" type="string">
+  ISO country code (e.g., `US`).
+</ParamField>
+
+<ParamField body="city" type="string">
+  City name.
+</ParamField>
+
+<ParamField body="state" type="string">
+  State or region.
+</ParamField>
+
+<ParamField body="postcode" type="string">
+  Postal code.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+<ResponseField name="data" type="object">
+  The newly created customer record.
+  <Expandable title="data fields">
+    <ResponseField name="id" type="integer">Customer ID from `fct_customers.id`.</ResponseField>
+    <ResponseField name="email" type="string">Customer email.</ResponseField>
+    <ResponseField name="first_name" type="string">First name.</ResponseField>
+    <ResponseField name="last_name" type="string">Last name.</ResponseField>
+    <ResponseField name="uuid" type="string">Unique identifier.</ResponseField>
+    <ResponseField name="created_at" type="string">ISO datetime.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/customers" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "first_name": "Jane",
+    "last_name": "Doe",
+    "email": "jane@example.com",
+    "country": "US",
+    "status": "active"
+  }'
+```
+
+---
+
+## Get customer
+
+Retrieves a single customer by ID.
+
+```
+GET /?fluentcart-api/customers/{customerId}
+```
+
+**Required permission:** `customers/view`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID from `fct_customers.id`.
+</ParamField>
+
+### Query parameters
+
+<ParamField query="with" type="array">
+  Eager-load relationships. Supported values: `labels`, `wpUser`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="customer" type="object">
+  Full customer object.
+  <Expandable title="customer fields">
+    <ResponseField name="id" type="integer">Customer ID.</ResponseField>
+    <ResponseField name="email" type="string">Email address.</ResponseField>
+    <ResponseField name="first_name" type="string">First name.</ResponseField>
+    <ResponseField name="last_name" type="string">Last name.</ResponseField>
+    <ResponseField name="status" type="string">`active` or `inactive`.</ResponseField>
+    <ResponseField name="ltv" type="integer">Lifetime value in cents.</ResponseField>
+    <ResponseField name="purchase_count" type="integer">Total number of purchases.</ResponseField>
+    <ResponseField name="aov" type="number">Average order value.</ResponseField>
+    <ResponseField name="first_purchase_date" type="string">ISO datetime of first order.</ResponseField>
+    <ResponseField name="last_purchase_date" type="string">ISO datetime of most recent order.</ResponseField>
+    <ResponseField name="country" type="string">Country code.</ResponseField>
+    <ResponseField name="created_at" type="string">ISO datetime of record creation.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/customers/5" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Update customer
+
+Updates an existing customer's profile fields.
+
+```
+PUT /?fluentcart-api/customers/{customerId}
+```
+
+**Required permission:** `customers/manage`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="first_name" type="string">First name.</ParamField>
+<ParamField body="last_name" type="string">Last name.</ParamField>
+<ParamField body="email" type="string">Email address.</ParamField>
+<ParamField body="status" type="string">`active` or `inactive`.</ParamField>
+<ParamField body="country" type="string">ISO country code.</ParamField>
+<ParamField body="city" type="string">City.</ParamField>
+<ParamField body="state" type="string">State or region.</ParamField>
+<ParamField body="postcode" type="string">Postal code.</ParamField>
+<ParamField body="notes" type="string">Admin notes.</ParamField>
+
+### Example
+
+```bash
+curl -X PUT "https://example.com/?fluentcart-api/customers/5" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "first_name": "Jane",
+    "last_name": "Smith",
+    "country": "CA"
+  }'
+```
+
+---
+
+## Get customer orders
+
+Returns a paginated list of orders belonging to a specific customer.
+
+```
+GET /?fluentcart-api/customers/{customerId}/orders
+```
+
+**Required permission:** `customers/view`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Query parameters
+
+Accepts the same filter parameters as the [List orders](/api/orders#list-orders) endpoint (`page`, `per_page`, `status`, `payment_status`).
+
+### Response fields
+
+<ResponseField name="orders" type="object">
+  Paginated order collection scoped to the customer.
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/customers/5/orders&status=completed" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Get customer addresses
+
+Returns all saved addresses for a customer.
+
+```
+GET /?fluentcart-api/customers/{customerId}/address
+```
+
+**Required permission:** `customers/view`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Query parameters
+
+<ParamField query="type" type="string">
+  Filter by address type: `billing` or `shipping`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="addresses" type="array">
+  Array of address objects from `fct_customer_addresses`.
+  <Expandable title="address fields">
+    <ResponseField name="id" type="integer">Address ID.</ResponseField>
+    <ResponseField name="type" type="string">`billing` or `shipping`.</ResponseField>
+    <ResponseField name="is_primary" type="boolean">Whether this is the default address.</ResponseField>
+    <ResponseField name="name" type="string">Full name.</ResponseField>
+    <ResponseField name="address_1" type="string">Primary address line.</ResponseField>
+    <ResponseField name="address_2" type="string">Secondary address line.</ResponseField>
+    <ResponseField name="city" type="string">City.</ResponseField>
+    <ResponseField name="state" type="string">State or region.</ResponseField>
+    <ResponseField name="postcode" type="string">Postal code.</ResponseField>
+    <ResponseField name="country" type="string">Country code.</ResponseField>
+    <ResponseField name="phone" type="string">Phone number.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/customers/5/address?type=billing" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Add customer address
+
+Creates a new saved address for a customer.
+
+```
+POST /?fluentcart-api/customers/{customerId}/address
+```
+
+**Required permission:** `customers/manage`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="type" type="string" required>
+  `billing` or `shipping`.
+</ParamField>
+
+<ParamField body="name" type="string" required>
+  Full name on the address.
+</ParamField>
+
+<ParamField body="address_1" type="string" required>
+  Primary address line.
+</ParamField>
+
+<ParamField body="address_2" type="string">
+  Secondary address line.
+</ParamField>
+
+<ParamField body="city" type="string" required>City.</ParamField>
+<ParamField body="state" type="string">State or region.</ParamField>
+<ParamField body="postcode" type="string">Postal code.</ParamField>
+<ParamField body="country" type="string" required>ISO country code.</ParamField>
+<ParamField body="phone" type="string">Phone number.</ParamField>
+<ParamField body="email" type="string">Email for this address.</ParamField>
+
+<ParamField body="order_id" type="integer">
+  If provided, also associates this address with the given order.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/customers/5/address" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "billing",
+    "name": "Jane Doe",
+    "address_1": "123 Main St",
+    "city": "Austin",
+    "state": "TX",
+    "postcode": "78701",
+    "country": "US",
+    "phone": "+15125550100"
+  }'
+```
+
+---
+
+## Update customer address
+
+Updates an existing saved address.
+
+```
+PUT /?fluentcart-api/customers/{customerId}/address
+```
+
+**Required permission:** `customers/manage`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="id" type="integer" required>
+  Address ID from `fct_customer_addresses.id` to update.
+</ParamField>
+
+<ParamField body="name" type="string">Full name.</ParamField>
+<ParamField body="address_1" type="string">Primary address line.</ParamField>
+<ParamField body="address_2" type="string">Secondary address line.</ParamField>
+<ParamField body="city" type="string">City.</ParamField>
+<ParamField body="state" type="string">State or region.</ParamField>
+<ParamField body="postcode" type="string">Postal code.</ParamField>
+<ParamField body="country" type="string">ISO country code.</ParamField>
+<ParamField body="phone" type="string">Phone number.</ParamField>
+
+### Example
+
+```bash
+curl -X PUT "https://example.com/?fluentcart-api/customers/5/address" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "id": 3,
+    "address_1": "456 Oak Ave",
+    "city": "Denver",
+    "state": "CO",
+    "postcode": "80201",
+    "country": "US"
+  }'
+```
+
+---
+
+## Remove customer address
+
+Deletes a saved address from a customer's profile.
+
+```
+DELETE /?fluentcart-api/customers/{customerId}/address
+```
+
+**Required permission:** `customers/delete`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="address" type="object" required>
+  Object containing the `id` of the address to remove.
+  <Expandable title="address fields">
+    <ParamField body="address.id" type="integer" required>
+      Address ID from `fct_customer_addresses.id`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Example
+
+```bash
+curl -X DELETE "https://example.com/?fluentcart-api/customers/5/address" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "address": { "id": 3 } }'
+```
+
+---
+
+## Set primary address
+
+Marks a saved address as the customer's default address for the given type.
+
+```
+POST /?fluentcart-api/customers/{customerId}/address/make-primary
+```
+
+**Required permission:** `customers/manage`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="addressId" type="integer" required>
+  Address ID to promote as the primary address.
+</ParamField>
+
+<ParamField body="type" type="string" required>
+  `billing` or `shipping` — determines which primary flag to update.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/customers/5/address/make-primary" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "addressId": 3, "type": "billing" }'
+```
+
+---
+
+## Recalculate lifetime value
+
+Recalculates and updates a customer's total lifetime value (`ltv`), purchase count, and average order value based on their current order history.
+
+```
+POST /?fluentcart-api/customers/{customerId}/recalculate-ltv
+```
+
+**Required permission:** `customers/manage`
+
+### Path parameters
+
+<ParamField path="customerId" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+<ResponseField name="customer" type="object">
+  Updated customer record with recalculated `ltv`, `purchase_count`, and `aov`.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/customers/5/recalculate-ltv" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Get customer stats
+
+Returns widget data (analytics stats) for a specific customer.
+
+```
+GET /?fluentcart-api/customers/get-stats/{customer}
+```
+
+**Required permission:** `customers/view`
+
+### Path parameters
+
+<ParamField path="customer" type="integer" required>
+  Customer ID.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="widgets" type="array">
+  Array of stat widget objects provided by the `fluent_cart/widgets/single_customer` filter. Content varies based on installed modules.
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/customers/get-stats/5" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Bulk actions
+
+Performs a bulk operation across multiple customers.
+
+```
+POST /?fluentcart-api/customers/do-bulk-action
+```
+
+**Required permission:** `customers/manage`
+
+### Body parameters
+
+<ParamField body="action" type="string" required>
+  The bulk action to perform. Supported values depend on installed modules (e.g., `delete`, `change_status`).
+</ParamField>
+
+<ParamField body="customer_ids" type="array" required>
+  Array of customer IDs to apply the action to.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/customers/do-bulk-action" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "action": "delete", "customer_ids": [5, 6, 7] }'
+```

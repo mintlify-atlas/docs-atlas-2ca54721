@@ -1,0 +1,99 @@
+---
+title: "Install FluentCart on WordPress"
+description: "Install FluentCart on WordPress from WordPress.org or build from source. Covers PHP and Node requirements, build commands, and what happens on first activation."
+---
+
+FluentCart can be installed directly from WordPress.org — the recommended path for production sites — or built from source if you're contributing to the plugin or running a local development environment. Both methods end with the same result: a working FluentCart plugin ready for the onboarding wizard.
+
+## System requirements
+
+Before installing, confirm your environment meets these minimums:
+
+- **WordPress** — a working WordPress installation with admin access
+- **PHP** — 7.4 or higher
+- **Node.js** — 20.0.0 or higher (source builds only)
+
+## Installation methods
+
+<Tabs>
+  <Tab title="WordPress.org (recommended)">
+    Install directly from the WordPress plugin directory without touching the command line.
+
+    <Steps>
+      <Step title="Open the Add Plugins screen">
+        Log in to your WordPress admin and navigate to **Plugins → Add New Plugin**.
+      </Step>
+      <Step title="Search for FluentCart">
+        Type `FluentCart` in the search field. The official plugin by the FluentCart Team will appear at the top of the results.
+      </Step>
+      <Step title="Install the plugin">
+        Click **Install Now** next to the FluentCart listing and wait for WordPress to download and unpack the plugin files.
+      </Step>
+      <Step title="Activate the plugin">
+        Click **Activate Plugin**. WordPress will redirect you to the FluentCart onboarding wizard automatically.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="From source">
+    Clone and build the plugin manually. Use this method when contributing to FluentCart or testing unreleased changes.
+
+    <Steps>
+      <Step title="Clone the repository">
+        Clone the FluentCart repository into your WordPress plugins directory.
+
+        ```bash
+        git clone https://github.com/fluent-cart/fluent-cart.git
+        cd fluent-cart
+        ```
+      </Step>
+      <Step title="Install Node dependencies">
+        Install all JavaScript dependencies with npm.
+
+        ```bash
+        npm i
+        ```
+      </Step>
+      <Step title="Build the plugin assets">
+        Compile the Vue 3 admin UI and all other front-end assets for production.
+
+        ```bash
+        npm run build
+        ```
+
+        To produce a production-ready zip file at the same time, run:
+
+        ```bash
+        npm run build:zip
+        ```
+      </Step>
+      <Step title="Activate in WordPress">
+        Navigate to **Plugins → Installed Plugins** in your WordPress admin and click **Activate** next to FluentCart. The onboarding wizard will open immediately after activation.
+      </Step>
+    </Steps>
+
+    ### Development server
+
+    During active development, run the Vite dev server instead of a full build. It provides hot module replacement so changes to Vue components are reflected in the browser instantly without a full page reload.
+
+    ```bash
+    npm run dev
+    ```
+
+    <Note>
+      The dev server serves assets from memory via Vite. You still need a running WordPress installation — `npm run dev` only handles front-end asset compilation and hot reload.
+    </Note>
+  </Tab>
+</Tabs>
+
+## What happens on activation
+
+When FluentCart is activated for the first time, the `ActivationHandler` runs two operations before redirecting you to the onboarding wizard:
+
+1. **Database migration** — FluentCart creates its own set of dedicated tables (separate from WordPress core tables) using `DBMigrator::migrateUp()`.
+2. **Scheduled tasks** — Three recurring WP-Cron jobs are registered: a five-minute task, an hourly task, and a daily task. These handle subscription renewals, order cleanup, and other background processing. If the [Action Scheduler](https://actionscheduler.org/) library is available, FluentCart uses it instead of native WP-Cron for greater reliability.
+
+After those steps complete, WordPress sets a flag that triggers the redirect to the onboarding wizard on your next admin page load.
+
+<Warning>
+  Do not deactivate and reactivate FluentCart on a live store without a database backup. The migration step is additive by design, but any manual schema changes made outside the plugin may cause conflicts.
+</Warning>

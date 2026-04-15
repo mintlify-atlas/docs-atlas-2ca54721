@@ -1,0 +1,124 @@
+---
+title: "FluentCart Hooks: Actions and Filters"
+description: "Overview of FluentCart's hook system. Use WordPress action and filter hooks to extend store behavior without modifying core plugin files."
+---
+
+FluentCart integrates with the standard WordPress hook system, giving you clean extension points throughout the order lifecycle, payment pipeline, and customer portal — all without touching core plugin files. Every hook FluentCart exposes is prefixed with `fluent_cart/` to avoid conflicts with other plugins.
+
+## Hook naming convention
+
+All FluentCart hooks follow the pattern `fluent_cart/<group>/<event>` or `fluent_cart/<event>`. For example:
+
+- `fluent_cart/order_paid`
+- `fluent_cart/payments/subscription_status_changed`
+- `fluent_cart/global_customer_menu_items`
+
+This prefix makes it straightforward to identify FluentCart hooks in your codebase and avoids collisions with WordPress core or third-party plugins.
+
+## Two types of hooks
+
+<CardGroup cols={2}>
+  <Card title="Action hooks" icon="bolt">
+    Fire at specific points in the lifecycle. Use `add_action()` to run your own code when something happens — for example, sending a Slack notification when an order is paid.
+  </Card>
+  <Card title="Filter hooks" icon="filter">
+    Allow you to intercept and modify data before FluentCart uses it. Use `add_filter()` to change a return value — for example, adding items to the customer dashboard menu.
+  </Card>
+</CardGroup>
+
+### When to use an action
+
+Use an action hook when you want to **do something** in response to an event without changing any data:
+
+- Send a notification
+- Log to an external service
+- Trigger a third-party API call
+- Update a custom database table
+
+### When to use a filter
+
+Use a filter hook when you want to **modify data** that FluentCart will then use:
+
+- Add items to a menu
+- Change product import data
+- Register a custom customer portal endpoint
+
+## Registering a hook
+
+The syntax is identical to standard WordPress development.
+
+<CodeGroup>
+
+```php Action hook
+add_action( 'fluent_cart/order_paid', function ( $data ) {
+    $order    = $data['order'];
+    $customer = $data['customer'];
+
+    // Your custom logic here
+    my_plugin_notify_crm( $order, $customer );
+}, 10, 1 );
+```
+
+```php Filter hook
+add_filter( 'fluent_cart/global_customer_menu_items', function ( $items ) {
+    $items['my-rewards'] = [
+        'label'     => 'My Rewards',
+        'css_class' => 'fct-menu-item-my-rewards',
+        'link'      => home_url( '/customer-dashboard/my-rewards/' ),
+        'icon_svg'  => null,
+        'icon_url'  => null,
+    ];
+
+    return $items;
+}, 10, 1 );
+```
+
+</CodeGroup>
+
+<Tip>Register hooks on or after the `init` action, or inside a plugin file that WordPress loads automatically. Hooks registered too early (before FluentCart itself loads) will not fire correctly.</Tip>
+
+## Explore all hooks
+
+<CardGroup cols={2}>
+  <Card title="Action hooks" icon="bolt" href="/developer/actions">
+    Full reference for every FluentCart action hook, organized by lifecycle group: orders, subscriptions, and refunds.
+  </Card>
+  <Card title="Filter hooks" icon="filter" href="/developer/filters">
+    Full reference for every FluentCart filter hook, with argument details and usage examples.
+  </Card>
+  <Card title="Custom payment gateway" icon="credit-card" href="/developer/custom-payment-gateway">
+    Build and register a fully custom payment gateway using the `AbstractPaymentGateway` class.
+  </Card>
+  <Card title="Customer portal" icon="user" href="/developer/customer-portal">
+    Add custom endpoints and menu items to the customer dashboard.
+  </Card>
+</CardGroup>
+
+## Lifecycle overview
+
+The diagram below shows where the main hooks fire relative to each other during a typical order flow.
+
+```
+Customer checks out
+        │
+        ▼
+fluent_cart/order_created          ← order record written
+        │
+        ▼
+  Payment processed
+        │
+        ▼
+fluent_cart/order_paid             ← payment confirmed
+fluent_cart/order_status_updated   ← status transition recorded
+        │
+   (subscription orders)
+        ▼
+fluent_cart/subscription_activated ← first activation
+fluent_cart/subscription_renewed   ← each renewal
+fluent_cart/subscription_eot       ← billing period ends
+        │
+        ▼
+fluent_cart/order_refunded         ← full or partial refund issued
+fluent_cart/order_fully_refunded
+fluent_cart/order_partially_refunded
+```

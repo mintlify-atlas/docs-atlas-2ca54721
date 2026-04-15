@@ -1,0 +1,191 @@
+---
+title: "Payment Gateways in FluentCart"
+description: "Connect payment gateways in FluentCart: configure Stripe, PayPal, Cash on Delivery, Paystack, Square, and Airwallex with test and live credential management."
+---
+
+FluentCart supports multiple payment gateways out of the box. Only gateways that are enabled and properly configured appear at checkout. You can enable as many gateways as you need, and customers will be able to choose among them when placing an order.
+
+## Available gateways
+
+<CardGroup cols={3}>
+  <Card title="Stripe" icon="credit-card">
+    Accepts credit cards, debit cards, and popular payment methods worldwide. Supports subscriptions, refunds, disputes, and embedded or hosted checkout modes.
+  </Card>
+  <Card title="PayPal" icon="paypal">
+    The PayPal button checkout. Supports one-time payments and subscriptions. Refunds and dispute handling are available.
+  </Card>
+  <Card title="Cash on Delivery" icon="money-bill">
+    Offline payment method for cash, bank transfer, or any manual process. Supports subscriptions.
+  </Card>
+  <Card title="Square" icon="square">
+    Credit and debit card processing via Square. Payment and refund support. Listed as upcoming — not yet available.
+  </Card>
+  <Card title="Airwallex" icon="globe">
+    Global payment processing via Airwallex. Payment and refund support. Listed as upcoming — not yet available.
+  </Card>
+  <Card title="Paystack" icon="building-columns">
+    Cards, bank transfer, USSD, and mobile money for African markets. Available as a free addon plugin.
+  </Card>
+</CardGroup>
+
+<Note>
+  Square and Airwallex are defined in the codebase but are currently marked as **upcoming**. They appear in the settings UI but cannot be activated. Paystack requires installing the separate `paystack-for-fluent-cart` addon.
+</Note>
+
+## How to configure a gateway
+
+Navigate to **FluentCart → Settings → Payment Methods**. Each gateway appears in the list. Click a gateway to open its settings, toggle it on, enter your credentials, and save.
+
+The order in which gateways appear at checkout can be changed by dragging and dropping them in the payment methods list. FluentCart saves this order via the `reorder` endpoint and stores it in the `fluent_cart_payment_methods_order` option.
+
+## Gateway configuration
+
+<Tabs>
+  <Tab title="Stripe">
+    Stripe supports two connection methods: **Stripe Connect** (recommended) and **API keys** entered manually.
+
+    <Steps>
+      <Step title="Open Stripe settings">
+        Go to **FluentCart → Settings → Payment Methods** and click **Stripe**.
+      </Step>
+      <Step title="Choose payment mode">
+        Select **Test credentials** to use test API keys, or **Live credentials** to accept real payments. The store-level order mode must also be set to **Live** before live payments will be processed.
+      </Step>
+      <Step title="Connect via Stripe Connect or enter API keys">
+        **Stripe Connect (recommended):** Click **Connect with Stripe** and complete the OAuth flow. FluentCart will store the access token automatically.
+
+        **Manual API keys:** Switch the provider to **API Keys**, then enter your **Publishable Key** and **Secret Key** for the selected mode. Test keys start with `pk_test_` / `sk_test_`; live keys start with `pk_live_` / `sk_live_`.
+      </Step>
+      <Step title="Set up the webhook">
+        Copy the webhook URL shown in the settings panel and add it in your Stripe Dashboard under **Developers → Webhooks**. FluentCart uses this endpoint to receive payment confirmation and subscription renewal events.
+      </Step>
+      <Step title="Choose a checkout mode">
+        Select **Embedded checkout** (default, recommended for most stores) or **Stripe Hosted checkout**. Use hosted checkout if you need bank transfers or if certain payment methods are not appearing in embedded mode. The `checkout.session.completed` webhook event is only triggered for hosted checkout.
+      </Step>
+      <Step title="Save settings">
+        Click **Save**. FluentCart validates your credentials against the Stripe API before saving.
+      </Step>
+    </Steps>
+
+    <Note>
+      While in test mode, use Stripe's test card numbers to simulate payments. No real charges are made. Switch the store's **Order Mode** to **Live** in **FluentCart → Settings → General** when you are ready to accept real payments.
+    </Note>
+
+    ### Customize Stripe Elements appearance
+
+    You can style the embedded Stripe card form to match your theme using the `fluent_cart_stripe_appearance` filter:
+
+    ```php
+    add_filter('fluent_cart_stripe_appearance', function ($appearance) {
+        return [
+            'theme'  => 'stripe', // 'stripe' | 'night' | 'flat'
+            'labels' => 'floating',
+            'variables' => [
+                'colorPrimary'    => '#3366cc',
+                'colorBackground' => '#ffffff',
+                'colorText'       => '#333333',
+                'borderRadius'    => '8px',
+                'spacingUnit'     => '4px',
+            ],
+        ];
+    }, 10, 1);
+    ```
+
+    Available themes are `stripe` (default), `night`, and `flat`. See the Stripe Appearance API documentation for the full list of variables and CSS rules.
+  </Tab>
+
+  <Tab title="PayPal">
+    PayPal supports two connection methods: **PayPal Connect** (recommended) and manual **API keys** (Client ID + Client Secret).
+
+    <Steps>
+      <Step title="Open PayPal settings">
+        Go to **FluentCart → Settings → Payment Methods** and click **PayPal**.
+      </Step>
+      <Step title="Choose payment mode">
+        Select **Test credentials** for the PayPal sandbox, or **Live credentials** for production.
+      </Step>
+      <Step title="Connect or enter API keys">
+        **PayPal Connect (recommended):** Click **Connect with PayPal** and complete the seller authorization flow. FluentCart stores the Client ID and encrypted Client Secret automatically.
+
+        **Manual API keys:** Switch the provider to **API Keys**, then enter your **Client ID** and **Client Secret** for the selected mode. These are found in your PayPal Developer Dashboard under **Apps & Credentials**.
+      </Step>
+      <Step title="Set up the webhook">
+        When using manual API keys, copy the webhook URL from the settings panel and register it in your PayPal Developer Dashboard. Paste the resulting Webhook ID back into the FluentCart settings for the corresponding mode. FluentCart can also auto-register the webhook — click **Setup Webhook** in the settings panel to do so.
+      </Step>
+      <Step title="Save settings">
+        Click **Save**. FluentCart validates your credentials and clears any cached access tokens.
+      </Step>
+    </Steps>
+
+    <Note>
+      PayPal does not support all currencies. Unsupported currencies will produce an error at checkout. Supported currencies include USD, EUR, GBP, AUD, CAD, JPY, and others — see the PayPal documentation for the full list.
+    </Note>
+  </Tab>
+
+  <Tab title="Cash on Delivery">
+    Cash on Delivery (COD) requires no external credentials. It allows customers to pay by cash on delivery, bank transfer, or any other manual process.
+
+    <Steps>
+      <Step title="Open COD settings">
+        Go to **FluentCart → Settings → Payment Methods** and click **Cash on Delivery**.
+      </Step>
+      <Step title="Enable the gateway">
+        Toggle the gateway on and click **Save**. No API keys or webhooks are needed.
+      </Step>
+    </Steps>
+
+    Orders placed via COD start with a `pending` payment status. An admin must mark them as paid manually from the order detail page once payment is received.
+  </Tab>
+
+  <Tab title="Square">
+    Square requires an **Access Token** and **Application ID** for the selected mode (test or live). These are found in the Square Developer Dashboard.
+
+    <Warning>
+      Square is currently marked as **upcoming** and cannot be activated. The configuration fields are visible but the gateway is not functional yet.
+    </Warning>
+
+    When Square becomes available, credentials required are:
+    - **Access Token** (`EAAAxxxx...` format for sandbox, production token for live)
+    - **Application ID** (`sandbox-sq0idb-...` for sandbox)
+
+    Register a webhook in the Square Developer Dashboard pointing to your store's listener URL and select payment events.
+  </Tab>
+
+  <Tab title="Airwallex">
+    Airwallex requires a **Client ID** and **API Key** for the selected mode.
+
+    <Warning>
+      Airwallex is currently marked as **upcoming** and cannot be activated. The configuration fields are visible but the gateway is not functional yet.
+    </Warning>
+
+    When Airwallex becomes available, credentials required are:
+    - **Client ID**
+    - **API Key**
+
+    Register a webhook in the Airwallex Console under **Developers → Webhooks** and enter your store's listener URL.
+  </Tab>
+
+  <Tab title="Paystack">
+    Paystack is available as a **free addon** plugin. The addon must be installed and activated before the gateway can be configured.
+
+    <Steps>
+      <Step title="Install the Paystack addon">
+        Go to **FluentCart → Settings → Payment Methods** and click **Paystack**. Click the **Install Addon** button. FluentCart will download and install the `paystack-for-fluent-cart` plugin from the FluentCart addons CDN.
+      </Step>
+      <Step title="Activate the addon">
+        After installation, click **Activate** on the same screen.
+      </Step>
+      <Step title="Configure credentials">
+        Once the addon is active, enter your Paystack **Public Key** and **Secret Key** for the selected payment mode (test or live).
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Test mode vs. live mode
+
+Each gateway has its own test/live toggle for credentials. In addition, FluentCart has a global **Order Mode** setting under **Settings → General**. When the order mode is set to `test`, a notice is shown in the gateway settings reminding you that live payments will not be processed. Set the order mode to `live` and switch your gateway credentials to live keys before accepting real payments.
+
+<Warning>
+  Enabling a gateway while the store order mode is still set to **test** will not charge customers real money, even if you enter live API keys. Always verify the global order mode before going live.
+</Warning>

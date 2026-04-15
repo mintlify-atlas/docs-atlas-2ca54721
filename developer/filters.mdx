@@ -1,0 +1,222 @@
+---
+title: "Filter Hooks Reference for FluentCart"
+description: "Complete reference of FluentCart filter hooks to modify product data, customer menus, checkout behavior, and Gutenberg block categories."
+---
+
+Filter hooks let you intercept and modify data at key points in FluentCart before the plugin uses it. Add a filter with `add_filter()`, receive the current value, modify it, and return the result. FluentCart will then use your modified value in place of its default.
+
+<Note>
+All FluentCart filter hooks are prefixed with `fluent_cart/`. WordPress core filters used by FluentCart (such as `block_categories_all`) follow the standard WordPress naming convention.
+</Note>
+
+## Gutenberg block filters
+
+<AccordionGroup>
+
+  <Accordion title="block_categories_all">
+
+**What it modifies:** The list of Gutenberg block categories shown in the block editor. FluentCart uses this filter to register two categories: `fluent-cart` and `fluent-cart-buttons`. You can hook into this same filter at a higher priority to further modify the list.
+
+**Arguments:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `$categories` | array | Existing array of block category definitions |
+
+**Expected return value:** The modified array of block category definitions. Each item must have a `slug` and a `title` key.
+
+**Usage example:**
+
+```php
+// FluentCart's own registration (from app/Hooks/filters.php):
+add_filter( 'block_categories_all', function ( $categories ) {
+    $categories[] = [
+        'slug'  => 'fluent-cart',
+        'title' => __( 'FluentCart', 'fluent-cart' ),
+    ];
+
+    $categories[] = [
+        'slug'  => 'fluent-cart-buttons',
+        'title' => __( 'FluentCart Buttons', 'fluent-cart' ),
+    ];
+
+    return $categories;
+} );
+
+// Your own extension at a lower priority to verify categories exist:
+add_filter( 'block_categories_all', function ( $categories ) {
+    // Inspect or append additional custom categories
+    return $categories;
+}, 20 );
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Product & import filters
+
+<AccordionGroup>
+
+  <Accordion title="fluent_cart/dummy_product_info">
+
+**What it modifies:** The list of dummy product packs available in the FluentCart import wizard. Each entry describes a category of sample products that can be bulk-imported for demo or testing purposes.
+
+**Arguments:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `$info` | array | Associative array keyed by category slug, each value containing `title`, `count`, `category`, and `icon` |
+
+**Expected return value:** The modified associative array. To add your own dummy product pack, include a JSON file at `{FLUENTCART_PLUGIN_PATH}dummies/{slug}.json` and add a matching entry.
+
+Each entry shape:
+
+```php
+[
+    'title'    => string,  // Human-readable pack name
+    'count'    => string,  // Number of products (auto-populated from JSON)
+    'category' => string,  // Category slug
+    'icon'     => string,  // Icon identifier string
+]
+```
+
+**Usage example:**
+
+```php
+add_filter( 'fluent_cart/dummy_product_info', function ( $info ) {
+    // Add a custom "Books" dummy product pack
+    // Requires a corresponding JSON file at:
+    // /path/to/fluent-cart/dummies/books.json
+    $info['books'] = [
+        'title'    => __( 'Books', 'my-plugin' ),
+        'count'    => '0',
+        'category' => 'books',
+        'icon'     => 'Book',
+    ];
+
+    return $info;
+} );
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Customer portal filters
+
+<AccordionGroup>
+
+  <Accordion title="fluent_cart/global_customer_menu_items">
+
+**What it modifies:** The navigation menu items displayed in the customer dashboard sidebar. Use this filter to add, remove, or reorder menu entries.
+
+<Tip>
+The preferred way to add a menu item and register its corresponding endpoint together is via `FluentCartGeneralApi::addCustomerDashboardEndpoint()`, which applies both this filter and `fluent_cart/customer_portal/custom_endpoints` for you. Use this filter directly only when you need fine-grained control over menu placement or item properties.
+</Tip>
+
+**Arguments:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `$items` | array | Associative array keyed by endpoint slug; each value is an array describing the menu item |
+
+**Expected return value:** The modified items array.
+
+Each item shape:
+
+```php
+[
+    'label'     => string,       // Visible menu label
+    'css_class' => string,       // CSS class applied to the menu item element
+    'link'      => string,       // Full URL for the menu item
+    'icon_svg'  => string|null,  // Inline SVG icon markup
+    'icon_url'  => string|null,  // URL to an icon image
+]
+```
+
+**Usage example:**
+
+```php
+add_filter( 'fluent_cart/global_customer_menu_items', function ( $items ) {
+    // Insert a "My Rewards" item before the existing "profile" item
+    $profile_key = array_search( 'profile', array_keys( $items ) );
+
+    $new_item = [
+        'my-rewards' => [
+            'label'     => __( 'My Rewards', 'my-plugin' ),
+            'css_class' => 'fct-menu-item-my-rewards',
+            'link'      => home_url( '/customer-dashboard/my-rewards/' ),
+            'icon_svg'  => null,
+            'icon_url'  => null,
+        ],
+    ];
+
+    if ( $profile_key !== false ) {
+        $items = array_slice( $items, 0, $profile_key, true )
+               + $new_item
+               + array_slice( $items, $profile_key, null, true );
+    } else {
+        $items += $new_item;
+    }
+
+    return $items;
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/customer_portal/custom_endpoints">
+
+**What it modifies:** The map of custom endpoints registered in the customer portal. Each entry associates an endpoint slug with either a render callback or a WordPress page ID whose content will be displayed.
+
+<Tip>
+Use `FluentCartGeneralApi::addCustomerDashboardEndpoint()` to register both this filter and the menu item filter together. Add this filter directly only when you need to register endpoint content separately from the menu.
+</Tip>
+
+**Arguments:**
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `$endPoints` | array | Associative array keyed by endpoint slug |
+
+**Expected return value:** The modified endpoints array. Each entry must have either a `render_callback` or a `page_id` key.
+
+Entry shape with a render callback:
+
+```php
+[
+    'my-slug' => [
+        'render_callback' => callable,  // Called to output the endpoint content
+    ],
+]
+```
+
+Entry shape with a page ID:
+
+```php
+[
+    'my-slug' => [
+        'page_id' => int,  // ID of the WordPress page to render
+    ],
+]
+```
+
+**Usage example:**
+
+```php
+add_filter( 'fluent_cart/customer_portal/custom_endpoints', function ( $endPoints ) {
+    $endPoints['my-rewards'] = [
+        'render_callback' => function () {
+            echo '<h2>' . esc_html__( 'Your Rewards', 'my-plugin' ) . '</h2>';
+            my_plugin_render_rewards_table( get_current_user_id() );
+        },
+    ];
+
+    return $endPoints;
+}, 10, 1 );
+```
+
+  </Accordion>
+
+</AccordionGroup>

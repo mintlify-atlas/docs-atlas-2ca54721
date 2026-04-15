@@ -1,0 +1,143 @@
+---
+title: "Coupons: Discounts and Promo Codes"
+description: "Create and manage discount coupons in FluentCart, including percentage and fixed-amount types, usage limits, eligibility rules, and checkout visibility."
+---
+
+Coupons let you offer discounts to customers at checkout. Each coupon has a unique code, a discount type and amount, optional usage limits, an optional expiry window, and product eligibility rules. Manage coupons from **FluentCart → Coupons**.
+
+## Coupon types
+
+FluentCart supports the following discount types, set via the `type` field:
+
+| Type | Description |
+|------|-------------|
+| `percentage` | Deducts a percentage of the applicable item subtotal. The percentage value must be between 0 and 100. |
+| `fixed` | Deducts a fixed currency amount from the applicable items. |
+| `free_shipping` | Waives the shipping cost for the order. |
+| `buy_x_get_y` | Grants free or discounted items when a qualifying purchase is made. |
+
+## Coupon statuses
+
+| Status | Description |
+|--------|-------------|
+| `active` | The coupon is valid and can be applied |
+| `expired` | The coupon's end date has passed |
+| `disabled` | The coupon has been manually deactivated |
+| `scheduled` | The coupon has a start date in the future |
+
+FluentCart automatically checks expiry dates when the coupon list is loaded and updates the status accordingly.
+
+## Creating a coupon
+
+<Steps>
+  <Step title="Open the coupon creation screen">
+    Go to **FluentCart → Coupons** and click **Add New Coupon**.
+  </Step>
+  <Step title="Set the coupon title and code">
+    Enter a descriptive **Title** (up to 200 characters) for internal reference. Enter the **Code** that customers will type at checkout (up to 50 characters). Codes must be unique across all coupons.
+  </Step>
+  <Step title="Choose the discount type and amount">
+    Select the **Type** (`percentage`, `fixed`, `free_shipping`, or `buy_x_get_y`) and enter the **Amount**.
+
+    - For `percentage` type, the amount must be between 0 and 100.
+    - For `fixed` type, the amount is in the store's base currency.
+  </Step>
+  <Step title="Set usage limits">
+    Configure how many times the coupon can be used:
+
+    - **Max uses** — the total number of times the coupon can be applied across all customers. Set to `0` for unlimited.
+    - **Max per customer** — the maximum number of times a single customer can use the coupon. Must not exceed Max uses.
+  </Step>
+  <Step title="Set the validity window">
+    Optionally set a **Start date** and an **End date**. If an end date is provided, a start date is required. The end date must be after the start date. After the end date passes, the coupon status is automatically updated to `expired`.
+  </Step>
+  <Step title="Configure eligibility rules">
+    Use the **Conditions** panel to restrict which orders or products the coupon applies to. See [Eligibility rules](#eligibility-rules) below.
+  </Step>
+  <Step title="Set checkout visibility">
+    Toggle **Show on checkout** to control whether the coupon code field is displayed on the checkout page for this coupon.
+  </Step>
+  <Step title="Set the stackable option">
+    Configure whether this coupon can be combined with other coupons on the same order.
+  </Step>
+  <Step title="Save the coupon">
+    Click **Save Coupon**. The coupon is now active and can be applied at checkout.
+  </Step>
+</Steps>
+
+## Eligibility rules
+
+The `conditions` object on a coupon record controls which orders and products qualify for the discount.
+
+<AccordionGroup>
+  <Accordion title="Minimum and maximum order amount">
+    - **Min purchase amount** — the order subtotal must be at or above this value for the coupon to apply
+    - **Max discount amount** — caps the total discount this coupon can apply to a single order
+    - **Max purchase amount** — the order subtotal must not exceed this value
+  </Accordion>
+  <Accordion title="Included and excluded products">
+    - **Included products** — the coupon applies only to orders containing at least one of the listed product variations
+    - **Excluded products** — the coupon does not apply to orders that contain any of the listed product variations
+
+    Product eligibility is checked per order item. The `isProductEligible` endpoint validates whether a given product ID and set of applied coupons are compatible before allowing the coupon to be added.
+  </Accordion>
+  <Accordion title="Included and excluded categories">
+    - **Included categories** — the coupon applies only to products belonging to the listed categories (`product-categories` taxonomy terms)
+    - **Excluded categories** — the coupon does not apply to products in the listed categories
+  </Accordion>
+  <Accordion title="Email restrictions">
+    Restrict the coupon to specific customer email addresses. Enter a comma-separated list of email addresses or domains.
+  </Accordion>
+  <Accordion title="Apply to whole cart">
+    When **Apply to whole cart** is enabled, the discount is applied to the entire order subtotal rather than to individual eligible items.
+  </Accordion>
+  <Accordion title="Recurring discount">
+    Set **Is recurring** to `yes` to apply the coupon discount on every renewal charge for subscription orders, not just the first payment.
+  </Accordion>
+</AccordionGroup>
+
+## Applying coupons
+
+### At checkout (customer-facing)
+
+Customers enter the coupon code in the coupon field on the checkout page. The coupon field is shown when **Show on checkout** is enabled on at least one active coupon or via the global coupon settings. After applying a coupon, the discount is reflected in the order summary in real time.
+
+### In a manual order (admin)
+
+When creating a manual order from the admin panel, enter the coupon code in the coupon field. The coupon is validated and the discount is applied to the order total before the order is saved.
+
+### Re-applying coupons
+
+If order items are changed after a coupon has been applied, use the **Re-apply coupon** action to recalculate the discount based on the updated order items.
+
+## Coupon settings
+
+Global coupon settings control the default behavior of the coupon field across the store.
+
+<Steps>
+  <Step title="Open coupon settings">
+    Go to **FluentCart → Coupons** and click **Settings**.
+  </Step>
+  <Step title="Configure show on checkout">
+    Toggle **Show on checkout** to show or hide the coupon code input field globally on the checkout page. Individual coupon visibility can override this setting.
+  </Step>
+  <Step title="Save">
+    Click **Save Settings**.
+  </Step>
+</Steps>
+
+The global coupon setting is stored as a meta record with key `fluent_cart_coupon_settings`.
+
+## Listing and filtering coupons
+
+The coupons list displays all coupons with their code, type, amount, status, and usage count. Use the search and filter tools to narrow the list by status, type, or coupon code.
+
+The `use_count` field on each coupon record tracks the total number of times the coupon has been successfully applied.
+
+## Bulk actions
+
+Select one or more coupons in the list to apply a bulk action, such as deleting the selected coupons.
+
+<Info>
+Deleting a coupon removes the coupon record. Orders that used the coupon retain their `coupon_discount_total` and the `fct_applied_coupons` records are preserved for historical accuracy.
+</Info>

@@ -1,0 +1,148 @@
+---
+title: "Customer Management in FluentCart"
+description: "Learn how to view, create, and manage customers in FluentCart, including address management, WordPress user linking, and lifetime value tracking."
+---
+
+FluentCart maintains a dedicated customer table (`fct_customers`) that is separate from WordPress users. A customer record is created automatically when someone places an order, and it can also be created manually by an admin. Customer records store contact information, purchase statistics, and one or more billing and shipping addresses. Manage customers from **FluentCart → Customers**.
+
+## Customer list
+
+The customer list supports:
+
+- **Search** — by first name, last name, or email address. Compound name searches (e.g. "Jane Doe") match across both `first_name` and `last_name` fields simultaneously.
+- **Filtering** — by customer status (`active` or `inactive`) and other custom filter conditions such as LTV, purchase count, or country
+- **Pagination** — configurable page size
+- **Bulk actions** — applied to selected customers (see [Bulk actions](#bulk-actions))
+
+## Customer record
+
+Each customer record stores the following information:
+
+| Field | Description |
+|-------|-------------|
+| `first_name` / `last_name` | Customer's name |
+| `email` | Primary email address (used as the unique identifier) |
+| `status` | `active` or `inactive` |
+| `country` / `city` / `state` / `postcode` | Default location fields |
+| `ltv` | Lifetime value — total net paid amount across all successful orders |
+| `aov` | Average order value — `ltv / purchase_count` |
+| `purchase_count` | Number of successful orders |
+| `first_purchase_date` | Date of the customer's first successful order |
+| `last_purchase_date` | Date of the customer's most recent successful order |
+| `notes` | Internal admin notes about the customer |
+| `user_id` | The linked WordPress user ID, if any |
+
+The customer's full name, avatar (Gravatar fallback), country name, and formatted address are computed automatically and returned with every customer response.
+
+## Creating a customer manually
+
+<Steps>
+  <Step title="Open the create customer screen">
+    Go to **FluentCart → Customers** and click **Add New Customer**.
+  </Step>
+  <Step title="Enter contact information">
+    Fill in the customer's first name, last name, and email address. The email must be unique across all customer records.
+  </Step>
+  <Step title="Add an address (optional)">
+    Add a billing or shipping address. You can add multiple addresses and designate one as primary for each address type.
+  </Step>
+  <Step title="Link a WordPress user (optional)">
+    If a WordPress user with the same email exists, link them to the customer record. See [Linking a WordPress user](#linking-a-wordpress-user) for details.
+  </Step>
+  <Step title="Save the customer">
+    Click **Save Customer**. The customer is now available to assign to manual orders.
+  </Step>
+</Steps>
+
+## Linking a WordPress user
+
+A customer record can be linked to a WordPress user account. This allows the customer to log in and view their order history through the customer portal.
+
+### Attaching a user
+
+<Steps>
+  <Step title="Open the customer record">
+    Navigate to the customer detail page.
+  </Step>
+  <Step title="Open the user attachment panel">
+    Click **Attach WordPress User** in the user panel.
+  </Step>
+  <Step title="Select a user">
+    The user picker shows WordPress users that are not already linked to another customer. Select the user to attach.
+  </Step>
+  <Step title="Confirm">
+    Click **Attach**. The `user_id` field on the customer record is updated.
+  </Step>
+</Steps>
+
+<Note>
+A customer can only be linked to one WordPress user at a time. A WordPress user can only be linked to one customer at a time.
+</Note>
+
+### Detaching a user
+
+To remove the link between a customer and a WordPress user, open the customer detail page and click **Detach User**. The `user_id` field is set to `null`. The WordPress user account itself is not affected.
+
+## Managing addresses
+
+Each customer can have multiple billing addresses and multiple shipping addresses. One address of each type can be marked as the **primary** address.
+
+### Adding an address
+
+<Steps>
+  <Step title="Open the customer record">
+    Navigate to the customer detail page.
+  </Step>
+  <Step title="Open the address panel">
+    Click **Add Billing Address** or **Add Shipping Address**.
+  </Step>
+  <Step title="Fill in the address fields">
+    Enter the street address, city, state, postcode, and country.
+  </Step>
+  <Step title="Save">
+    Click **Save Address**. The new address is added to the customer's address list.
+  </Step>
+</Steps>
+
+### Setting a primary address
+
+Click the **Set as Primary** option next to any address of a given type. The primary address is used as the default when creating new orders for this customer.
+
+### Removing an address
+
+Click **Remove** on any non-primary address to delete it. Addresses that are currently linked to an order cannot be modified through the customer address panel.
+
+## Viewing a customer's orders
+
+Open the customer detail page and navigate to the **Orders** tab. All orders associated with the customer are listed with filtering and pagination. The order list on the customer page supports the same filters as the main orders list.
+
+## Updating customer information
+
+### Basic information
+
+Edit the customer's name, email, status, and location fields from the **Edit** panel on the customer detail page.
+
+<Warning>
+Changing a customer's email does not automatically update the linked WordPress user's email. Update the WordPress user separately if needed.
+</Warning>
+
+### Additional information
+
+FluentCart supports storing extra key-value data on a customer record through the **Additional Info** panel. This data is stored as customer meta and can be used by integrations and automations.
+
+## Recalculating lifetime value
+
+The customer's LTV, AOV, purchase count, and first/last purchase dates are calculated from their successful orders. To force a recalculation after making manual adjustments:
+
+1. Open the customer detail page.
+2. Click **Recalculate LTV** in the statistics panel.
+
+FluentCart queries all orders for the customer where `payment_status` is in `paid`, `partially_paid`, or `partially_refunded`, and recomputes each metric. The net paid amount for each order is `total_paid − total_refund`.
+
+<Tip>
+LTV is also recalculated automatically whenever an order's customer is changed or a payment event is processed.
+</Tip>
+
+## Bulk actions
+
+Select one or more customers in the list to apply a bulk action. Available actions include status changes (active / inactive) and deletion.

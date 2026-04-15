@@ -1,0 +1,1002 @@
+---
+title: "FluentCart Database Schema Reference"
+description: "Complete reference for all FluentCart database tables, columns, and relationships — useful for writing custom SQL queries and reports."
+---
+
+FluentCart stores all its data in custom MySQL tables. Every table is prefixed with `{wp_prefix}fct_` — for a standard WordPress install that means `wp_fct_orders`, `wp_fct_customers`, and so on. This reference documents every column, every relationship, and includes ready-to-run SQL examples for the most common reporting queries.
+
+<Note>
+  Your WordPress table prefix is set during installation. The default is `wp_`. If your site uses a custom prefix (for example, `store_`), substitute it everywhere you see `wp_` in the examples below.
+</Note>
+
+<Warning>
+  **All monetary values are stored in cents as `BIGINT`.** Always divide by 100 before displaying or aggregating currency amounts.
+
+  ```sql
+  -- Convert cents to dollars (2 decimal places)
+  SELECT ROUND(total_amount / 100, 2) AS total FROM wp_fct_orders;
+  ```
+
+  The one exception is `fct_product_variations.item_price`, `item_cost`, and `compare_price`, which are stored as `DOUBLE` in currency units (dollars).
+</Warning>
+
+All tables include `created_at` and `updated_at` `DATETIME` columns in `YYYY-MM-DD HH:MM:SS` format.
+
+---
+
+## Core tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_orders — main orders table">
+
+The central table for all order data. Every purchase, subscription, and renewal creates a row here.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `status` | VARCHAR(20) | Order status: `processing`, `completed`, `on-hold`, `canceled`, `failed` |
+| `parent_id` | BIGINT UNSIGNED | Parent order ID for renewals and child orders |
+| `receipt_number` | BIGINT UNSIGNED | Sequential receipt number |
+| `invoice_no` | VARCHAR(192) | Invoice number string |
+| `fulfillment_type` | VARCHAR(20) | `physical`, `digital`, `service`, `mixed` |
+| `type` | VARCHAR(20) | `payment` (one-time), `subscription` (initial), `renewal` |
+| `mode` | ENUM | `live` or `test` |
+| `shipping_status` | VARCHAR(20) | `unshipped`, `shipped`, `delivered`, `unshippable` |
+| `customer_id` | BIGINT UNSIGNED | FK → `fct_customers.id` |
+| `payment_method` | VARCHAR(100) | Payment method key (e.g., `stripe`, `paypal`) |
+| `payment_status` | VARCHAR(20) | `pending`, `paid`, `partially_paid`, `failed`, `refunded`, `partially_refunded`, `authorized` |
+| `payment_method_title` | VARCHAR(100) | Human-readable payment method name |
+| `currency` | VARCHAR(10) | ISO currency code (e.g., `USD`) |
+| `subtotal` | BIGINT | Subtotal in cents (before discounts and tax) |
+| `discount_tax` | BIGINT | Tax on discounted amount in cents |
+| `manual_discount_total` | BIGINT | Manual discount amount in cents |
+| `coupon_discount_total` | BIGINT | Coupon discount amount in cents |
+| `shipping_tax` | BIGINT | Shipping tax in cents |
+| `shipping_total` | BIGINT | Shipping cost in cents |
+| `tax_total` | BIGINT | Total tax in cents |
+| `total_amount` | BIGINT | **Final order total in cents** |
+| `total_paid` | BIGINT | Amount paid in cents |
+| `total_refund` | BIGINT | Amount refunded in cents |
+| `rate` | DECIMAL(12,4) | Currency exchange rate |
+| `tax_behavior` | TINYINT(1) | `0` = no tax, `1` = exclusive, `2` = inclusive |
+| `note` | TEXT | Order notes |
+| `ip_address` | TEXT | Customer IP address |
+| `completed_at` | DATETIME | When the order was completed |
+| `refunded_at` | DATETIME | When the order was refunded |
+| `uuid` | VARCHAR(100) | Unique identifier |
+| `config` | JSON | Additional configuration |
+| `created_at` | DATETIME | Order creation time |
+| `updated_at` | DATETIME | Last update time |
+
+**Key indexes:** `invoice_no`, `type`, `customer_id`, `created_at + completed_at`
+
+```sql
+-- Net revenue from live paid orders
+SELECT
+    SUM(total_amount) / 100 AS gross_revenue,
+    SUM(total_refund) / 100 AS total_refunds,
+    (SUM(total_amount) - SUM(total_refund)) / 100 AS net_revenue
+FROM wp_fct_orders
+WHERE payment_status IN ('paid', 'partially_refunded')
+    AND mode = 'live';
+```
+
+  </Accordion>
+
+  <Accordion title="fct_order_items — line items">
+
+One row per product line in an order.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `post_id` | BIGINT UNSIGNED | WordPress post ID of the product |
+| `fulfillment_type` | VARCHAR(20) | `physical`, `digital`, `service` |
+| `payment_type` | VARCHAR(20) | `onetime` or `subscription` |
+| `post_title` | TEXT | Product title at time of purchase |
+| `title` | TEXT | Variation or item title |
+| `object_id` | BIGINT UNSIGNED | FK → `fct_product_variations.id` |
+| `cart_index` | BIGINT UNSIGNED | Position in cart |
+| `quantity` | INT | Quantity purchased |
+| `unit_price` | BIGINT | Price per unit in cents |
+| `cost` | BIGINT | Cost of goods in cents (for profit calculation) |
+| `subtotal` | BIGINT | `unit_price × quantity` in cents |
+| `tax_amount` | BIGINT | Tax for this line in cents |
+| `shipping_charge` | BIGINT | Shipping for this item in cents |
+| `discount_total` | BIGINT | Discount applied in cents |
+| `line_total` | BIGINT | **Final line total in cents** |
+| `refund_total` | BIGINT | Amount refunded for this line in cents |
+| `rate` | BIGINT | Currency rate |
+| `other_info` | JSON | Additional item metadata |
+| `line_meta` | JSON | Line item metadata (variant attributes, etc.) |
+| `fulfilled_quantity` | INT | Quantity shipped or fulfilled |
+| `referrer` | TEXT | Referrer URL |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+**Key indexes:** `order_id + object_id`, `post_id`
+
+```sql
+-- Top 10 products by revenue
+SELECT
+    oi.post_title AS product_name,
+    SUM(oi.quantity) AS units_sold,
+    SUM(oi.line_total) / 100 AS revenue
+FROM wp_fct_order_items oi
+JOIN wp_fct_orders o ON oi.order_id = o.id
+WHERE o.payment_status IN ('paid', 'partially_refunded')
+    AND o.mode = 'live'
+GROUP BY oi.post_id
+ORDER BY revenue DESC
+LIMIT 10;
+```
+
+  </Accordion>
+
+  <Accordion title="fct_order_transactions — payment transactions">
+
+Charge, refund, and dispute records from payment gateways.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `order_type` | VARCHAR(100) | Order type context |
+| `transaction_type` | VARCHAR(192) | `charge`, `refund`, `dispute` |
+| `subscription_id` | INT | FK → `fct_subscriptions.id` (when applicable) |
+| `card_last_4` | INT(4) | Last 4 digits of card |
+| `card_brand` | VARCHAR(100) | Card brand (`visa`, `mastercard`, etc.) |
+| `vendor_charge_id` | VARCHAR(192) | Payment gateway charge or transaction ID |
+| `payment_method` | VARCHAR(100) | Payment method key |
+| `payment_mode` | VARCHAR(100) | `live` or `test` |
+| `payment_method_type` | VARCHAR(100) | Specific payment type (card, bank, etc.) |
+| `status` | VARCHAR(20) | `pending`, `succeeded`, `authorized`, `failed`, `refunded`, `dispute_lost` |
+| `currency` | VARCHAR(10) | ISO currency code |
+| `total` | BIGINT | **Transaction amount in cents** |
+| `rate` | BIGINT | Currency rate |
+| `uuid` | VARCHAR(100) | Unique identifier |
+| `meta` | JSON | Additional transaction metadata |
+| `created_at` | DATETIME | Transaction time |
+| `updated_at` | DATETIME | Last update time |
+
+**Key indexes:** `vendor_charge_id`, `payment_method`, `status`, `order_id`
+
+```sql
+-- Revenue by payment method
+SELECT
+    payment_method,
+    COUNT(*) AS order_count,
+    SUM(total) / 100 AS total_charged
+FROM wp_fct_order_transactions
+WHERE status = 'succeeded'
+    AND payment_mode = 'live'
+GROUP BY payment_method
+ORDER BY total_charged DESC;
+```
+
+  </Accordion>
+
+  <Accordion title="fct_subscriptions — subscription records">
+
+One row per active or historical subscription.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `uuid` | VARCHAR(100) | Unique identifier |
+| `customer_id` | BIGINT UNSIGNED | FK → `fct_customers.id` |
+| `parent_order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` (initial order) |
+| `product_id` | BIGINT UNSIGNED | WordPress post ID |
+| `item_name` | TEXT | Subscription item name |
+| `quantity` | INT | Quantity |
+| `variation_id` | BIGINT UNSIGNED | FK → `fct_product_variations.id` |
+| `billing_interval` | VARCHAR(45) | `daily`, `weekly`, `monthly`, `quarterly`, `half_yearly`, `yearly` |
+| `signup_fee` | BIGINT UNSIGNED | One-time signup fee in cents |
+| `initial_tax_total` | BIGINT UNSIGNED | Tax on initial payment in cents |
+| `recurring_amount` | BIGINT UNSIGNED | Recurring amount in cents (before tax) |
+| `recurring_tax_total` | BIGINT UNSIGNED | Tax on recurring amount in cents |
+| `recurring_total` | BIGINT UNSIGNED | **Total recurring charge in cents** |
+| `bill_times` | BIGINT UNSIGNED | Total billing cycles (`0` = unlimited) |
+| `bill_count` | INT UNSIGNED | Completed billing cycles |
+| `expire_at` | DATETIME | When the subscription expires |
+| `trial_ends_at` | DATETIME | When the trial period ends |
+| `canceled_at` | DATETIME | When the subscription was canceled |
+| `restored_at` | DATETIME | When the subscription was restored |
+| `collection_method` | ENUM | `automatic`, `manual`, `system` |
+| `next_billing_date` | DATETIME | Next scheduled billing date |
+| `trial_days` | INT UNSIGNED | Trial length in days |
+| `vendor_customer_id` | VARCHAR(45) | Payment gateway customer ID |
+| `vendor_plan_id` | VARCHAR(45) | Payment gateway plan ID |
+| `vendor_subscription_id` | VARCHAR(45) | Payment gateway subscription ID |
+| `status` | VARCHAR(45) | See subscription status values below |
+| `original_plan` | LONGTEXT | Original plan data |
+| `vendor_response` | LONGTEXT | Gateway response data |
+| `current_payment_method` | VARCHAR(45) | Current payment method |
+| `config` | JSON | Additional configuration |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+**Subscription status values:** `pending`, `intended`, `trialing`, `active`, `failing`, `paused`, `past_due`, `expiring`, `canceled`, `expired`, `completed`
+
+```sql
+-- Active subscriptions by billing interval with MRR
+SELECT
+    billing_interval,
+    COUNT(*) AS active_count,
+    SUM(recurring_total) / 100 AS mrr_equivalent
+FROM wp_fct_subscriptions
+WHERE status IN ('active', 'trialing')
+GROUP BY billing_interval;
+
+-- Normalized MRR across all intervals
+SELECT
+    SUM(CASE
+        WHEN billing_interval = 'monthly'     THEN recurring_total
+        WHEN billing_interval = 'yearly'      THEN recurring_total / 12
+        WHEN billing_interval = 'quarterly'   THEN recurring_total / 3
+        WHEN billing_interval = 'half_yearly' THEN recurring_total / 6
+        WHEN billing_interval = 'weekly'      THEN recurring_total * 4.33
+        WHEN billing_interval = 'daily'       THEN recurring_total * 30
+        ELSE 0
+    END) / 100 AS mrr
+FROM wp_fct_subscriptions
+WHERE status IN ('active', 'trialing');
+```
+
+  </Accordion>
+
+  <Accordion title="fct_customers — customer records">
+
+One row per customer. Linked to a WordPress user when the customer has an account; guest customers have `user_id = NULL`.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `user_id` | BIGINT UNSIGNED | WordPress user ID (nullable for guests) |
+| `contact_id` | BIGINT UNSIGNED | External contact ID for integrations |
+| `email` | VARCHAR(192) | Customer email |
+| `first_name` | VARCHAR(192) | First name |
+| `last_name` | VARCHAR(192) | Last name |
+| `status` | VARCHAR(45) | `active` or `inactive` |
+| `purchase_value` | JSON | Purchase analytics by currency |
+| `purchase_count` | BIGINT UNSIGNED | Total number of purchases |
+| `ltv` | BIGINT | **Lifetime value in cents** |
+| `first_purchase_date` | DATETIME | First purchase timestamp |
+| `last_purchase_date` | DATETIME | Most recent purchase timestamp |
+| `aov` | DECIMAL(18,2) | Average order value |
+| `notes` | LONGTEXT | Admin notes |
+| `uuid` | VARCHAR(100) | Unique identifier |
+| `country` | VARCHAR(45) | Country code |
+| `city` | VARCHAR(45) | City |
+| `state` | VARCHAR(45) | State or region |
+| `postcode` | VARCHAR(45) | Postal code |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+**Key indexes:** `email`, `user_id`
+
+```sql
+-- Top 100 customers by lifetime value
+SELECT
+    c.id,
+    c.email,
+    c.first_name,
+    c.last_name,
+    c.ltv / 100 AS lifetime_value,
+    c.purchase_count,
+    c.first_purchase_date,
+    c.last_purchase_date
+FROM wp_fct_customers c
+WHERE c.ltv > 0
+ORDER BY c.ltv DESC
+LIMIT 100;
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Product tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_product_variations — product variants and SKUs">
+
+One row per product variation. Simple products have one variation; products with options have multiple.
+
+<Warning>
+  `item_price`, `item_cost`, and `compare_price` in this table are stored as `DOUBLE` in currency units (dollars), **not cents**. This is different from all order and subscription monetary columns.
+</Warning>
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `post_id` | BIGINT UNSIGNED | WordPress post ID of the parent product |
+| `media_id` | BIGINT UNSIGNED | Featured image attachment ID |
+| `serial_index` | INT | Display order |
+| `sold_individually` | TINYINT(1) | Limit to 1 per order |
+| `variation_title` | VARCHAR(192) | Variation name |
+| `variation_identifier` | VARCHAR(100) | SKU or identifier |
+| `manage_stock` | TINYINT(1) | Stock management enabled |
+| `payment_type` | VARCHAR(50) | `onetime` or `subscription` |
+| `stock_status` | VARCHAR(30) | `instock`, `outofstock`, `onbackorder` |
+| `backorders` | TINYINT(1) | Allow backorders |
+| `total_stock` | INT | Total inventory |
+| `on_hold` | INT | Reserved stock in carts |
+| `committed` | INT | Stock in unfulfilled orders |
+| `available` | INT | Available for sale |
+| `fulfillment_type` | VARCHAR(100) | `physical`, `digital`, `service`, `mixed` |
+| `item_status` | VARCHAR(30) | `active`, etc. |
+| `item_price` | DOUBLE | **Price in currency units (not cents)** |
+| `item_cost` | DOUBLE | Cost of goods in currency units |
+| `compare_price` | DOUBLE | Compare-at price in currency units |
+| `shipping_class` | BIGINT | FK → `fct_shipping_classes.id` |
+| `other_info` | LONGTEXT | Additional metadata (JSON) |
+| `downloadable` | VARCHAR(30) | Has downloadable files |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_product_details — product-level metadata">
+
+One row per product (WordPress post). Stores aggregated product data calculated from its variations.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `post_id` | BIGINT UNSIGNED | WordPress post ID |
+| `fulfillment_type` | VARCHAR(100) | `physical`, `digital`, `service`, `mixed` |
+| `min_price` | DOUBLE | Lowest variation price |
+| `max_price` | DOUBLE | Highest variation price |
+| `default_variation_id` | BIGINT UNSIGNED | FK → default variation |
+| `default_media` | JSON | Default media data |
+| `manage_stock` | TINYINT(1) | Stock management enabled |
+| `stock_availability` | VARCHAR(100) | `in-stock`, `out-of-stock`, `backorder` |
+| `variation_type` | VARCHAR(30) | `simple`, `simple_variation`, `advance_variation` |
+| `manage_downloadable` | TINYINT(1) | Has downloadable files |
+| `other_info` | JSON | Additional metadata |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Coupon tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_coupons — coupon definitions">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `title` | VARCHAR(200) | Coupon name |
+| `code` | VARCHAR(50) | Coupon code (unique) |
+| `priority` | INT | Application priority |
+| `type` | VARCHAR(20) | Discount type (`percent`, `fixed`, etc.) |
+| `conditions` | JSON | Usage conditions and rules |
+| `amount` | DOUBLE | Discount amount |
+| `use_count` | INT | Times used |
+| `status` | VARCHAR(20) | `active`, `inactive`, etc. |
+| `notes` | LONGTEXT | Admin notes |
+| `stackable` | VARCHAR(3) | `yes` or `no` |
+| `show_on_checkout` | VARCHAR(3) | `yes` or `no` |
+| `start_date` | TIMESTAMP | Valid from |
+| `end_date` | TIMESTAMP | Valid until |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_applied_coupons — coupons applied to orders">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `coupon_id` | BIGINT UNSIGNED | FK → `fct_coupons.id` |
+| `customer_id` | BIGINT UNSIGNED | FK → `fct_customers.id` |
+| `code` | VARCHAR(100) | Coupon code used |
+| `amount` | DOUBLE | Discount amount applied |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+```sql
+-- Coupon usage report
+SELECT
+    ac.code,
+    COUNT(*) AS times_used,
+    SUM(ac.amount) AS total_discount,
+    SUM(o.total_amount) / 100 AS revenue_generated
+FROM wp_fct_applied_coupons ac
+JOIN wp_fct_orders o ON ac.order_id = o.id
+WHERE o.payment_status IN ('paid', 'partially_refunded')
+GROUP BY ac.code
+ORDER BY times_used DESC;
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Address tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_order_addresses — billing and shipping addresses on orders">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `type` | VARCHAR(20) | `billing` or `shipping` |
+| `name` | VARCHAR(192) | Full name |
+| `address_1` | VARCHAR(192) | Address line 1 |
+| `address_2` | VARCHAR(192) | Address line 2 |
+| `city` | VARCHAR(192) | City |
+| `state` | VARCHAR(192) | State or region |
+| `postcode` | VARCHAR(50) | Postal code |
+| `country` | VARCHAR(100) | Country code |
+| `meta` | JSON | Additional fields (phone, company, etc.) |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+```sql
+-- Orders by billing country
+SELECT
+    oa.country,
+    COUNT(DISTINCT o.id) AS order_count,
+    SUM(o.total_amount) / 100 AS revenue
+FROM wp_fct_orders o
+JOIN wp_fct_order_addresses oa ON o.id = oa.order_id AND oa.type = 'billing'
+WHERE o.payment_status IN ('paid', 'partially_refunded')
+    AND o.mode = 'live'
+GROUP BY oa.country
+ORDER BY revenue DESC;
+```
+
+  </Accordion>
+
+  <Accordion title="fct_customer_addresses — saved customer addresses">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `customer_id` | BIGINT UNSIGNED | FK → `fct_customers.id` |
+| `is_primary` | TINYINT(1) | Default address flag |
+| `type` | VARCHAR(20) | `billing` or `shipping` |
+| `status` | VARCHAR(20) | `active` or `inactive` |
+| `label` | VARCHAR(50) | Address label (Home, Work, etc.) |
+| `name` | VARCHAR(192) | Full name |
+| `address_1` | VARCHAR(192) | Address line 1 |
+| `address_2` | VARCHAR(192) | Address line 2 |
+| `city` | VARCHAR(192) | City |
+| `state` | VARCHAR(192) | State or region |
+| `phone` | VARCHAR(192) | Phone number |
+| `email` | VARCHAR(192) | Email |
+| `postcode` | VARCHAR(32) | Postal code |
+| `country` | VARCHAR(100) | Country code |
+| `meta` | JSON | Additional fields |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Tax tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_tax_classes — tax class definitions">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `title` | VARCHAR(192) | Tax class name |
+| `slug` | VARCHAR(100) | URL-friendly slug |
+| `description` | LONGTEXT | Description |
+| `meta` | JSON | Additional metadata |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_tax_rates — tax rate definitions">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `class_id` | BIGINT UNSIGNED | FK → `fct_tax_classes.id` |
+| `country` | VARCHAR(45) | Country code |
+| `state` | VARCHAR(45) | State or region code |
+| `postcode` | TEXT | Postcode pattern (supports ranges) |
+| `city` | VARCHAR(45) | City name |
+| `rate` | VARCHAR(45) | Tax rate percentage |
+| `name` | VARCHAR(45) | Tax name |
+| `group` | VARCHAR(45) | Tax group |
+| `priority` | INT UNSIGNED | Application priority |
+| `is_compound` | TINYINT UNSIGNED | Compound tax flag |
+| `for_shipping` | TINYINT UNSIGNED | Apply to shipping |
+| `for_order` | TINYINT UNSIGNED | Apply to order |
+
+  </Accordion>
+
+  <Accordion title="fct_order_tax_rate — tax rates applied to orders">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `tax_rate_id` | BIGINT UNSIGNED | FK → `fct_tax_rates.id` |
+| `shipping_tax` | BIGINT | Shipping tax in cents |
+| `order_tax` | BIGINT | Order tax in cents |
+| `total_tax` | BIGINT | Total tax in cents |
+| `meta` | JSON | Additional metadata |
+| `filed_at` | DATETIME | When tax was filed |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Shipping tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_shipping_zones — shipping zone definitions">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `name` | VARCHAR(192) | Zone name |
+| `region` | VARCHAR(192) | Region definition |
+| `order` | INT UNSIGNED | Display order |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_shipping_methods — shipping methods per zone">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `zone_id` | BIGINT UNSIGNED | FK → `fct_shipping_zones.id` |
+| `title` | VARCHAR(192) | Method name |
+| `type` | VARCHAR(50) | Method type |
+| `settings` | LONGTEXT | Method settings (JSON) |
+| `is_enabled` | TINYINT(1) | Active flag |
+| `states` | JSON | State restrictions |
+| `amount` | BIGINT UNSIGNED | Base cost in cents |
+| `order` | INT UNSIGNED | Display order |
+| `meta` | JSON | Additional metadata |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_shipping_classes — shipping classes for products">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `name` | VARCHAR(192) | Class name |
+| `cost` | DECIMAL(10,2) | Additional cost |
+| `per_item` | TINYINT(1) | Per-item cost flag |
+| `type` | VARCHAR(20) | Cost type (`fixed`, etc.) |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Product attribute tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_atts_groups, fct_atts_terms, fct_atts_relations">
+
+These three tables together model product attributes such as Color and Size.
+
+**`fct_atts_groups`** — attribute groups (Color, Size, etc.)
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `title` | VARCHAR(192) | Group name (unique) |
+| `slug` | VARCHAR(192) | URL-friendly slug (unique) |
+| `description` | LONGTEXT | Description |
+| `settings` | LONGTEXT | Settings (JSON) |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+**`fct_atts_terms`** — attribute terms (Red, Blue, Small, Large, etc.)
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `group_id` | BIGINT UNSIGNED | FK → `fct_atts_groups.id` |
+| `serial` | INT UNSIGNED | Display order |
+| `title` | VARCHAR(192) | Term name |
+| `slug` | VARCHAR(192) | URL-friendly slug |
+| `description` | LONGTEXT | Description |
+| `settings` | LONGTEXT | Settings (JSON) |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+**`fct_atts_relations`** — product-to-attribute-term relationships
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `group_id` | BIGINT UNSIGNED | FK → `fct_atts_groups.id` |
+| `term_id` | BIGINT UNSIGNED | FK → `fct_atts_terms.id` |
+| `object_id` | BIGINT UNSIGNED | FK → `fct_product_variations.id` |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Digital product tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_product_downloads — downloadable files">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `post_id` | BIGINT UNSIGNED | WordPress post ID |
+| `product_variation_id` | LONGTEXT | Variation IDs (JSON) |
+| `download_identifier` | VARCHAR(100) | Unique identifier |
+| `title` | VARCHAR(192) | File title |
+| `type` | VARCHAR(100) | File type |
+| `driver` | VARCHAR(100) | Storage driver (`local`, etc.) |
+| `file_name` | VARCHAR(192) | Original filename |
+| `file_path` | TEXT | Server file path |
+| `file_url` | TEXT | Download URL |
+| `file_size` | TEXT | File size |
+| `settings` | TEXT | Download settings |
+| `serial` | INT | Display order |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_order_download_permissions — customer download access">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `variation_id` | BIGINT UNSIGNED | FK → `fct_product_variations.id` |
+| `download_id` | BIGINT UNSIGNED | FK → `fct_product_downloads.id` |
+| `download_count` | INT | Times downloaded |
+| `download_limit` | INT | Maximum downloads allowed |
+| `access_expires` | DATETIME | Access expiration date |
+| `customer_id` | BIGINT UNSIGNED | FK → `fct_customers.id` |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Utility tables
+
+<AccordionGroup>
+
+  <Accordion title="fct_carts — shopping cart sessions">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `cart_hash` | VARCHAR(192) | Unique cart identifier (primary key) |
+| `customer_id` | BIGINT UNSIGNED | FK → `fct_customers.id` |
+| `user_id` | BIGINT UNSIGNED | WordPress user ID |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` when converted |
+| `checkout_data` | LONGTEXT | Checkout form data (JSON) |
+| `cart_data` | LONGTEXT | Cart items (JSON) |
+| `utm_data` | LONGTEXT | Marketing attribution data (JSON) |
+| `coupons` | LONGTEXT | Applied coupons (JSON) |
+| `first_name` | VARCHAR(192) | Customer first name |
+| `last_name` | VARCHAR(192) | Customer last name |
+| `email` | VARCHAR(192) | Customer email |
+| `stage` | VARCHAR(30) | `draft`, `pending`, `in-complete`, `completed` |
+| `cart_group` | VARCHAR(30) | Cart group identifier |
+| `user_agent` | VARCHAR(192) | Browser user agent |
+| `ip_address` | VARCHAR(50) | IP address |
+| `completed_at` | TIMESTAMP | When cart converted to order |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+| `deleted_at` | TIMESTAMP | Soft delete timestamp |
+
+  </Accordion>
+
+  <Accordion title="fct_order_operations — UTM tracking and order source">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `order_id` | BIGINT UNSIGNED | FK → `fct_orders.id` |
+| `created_via` | VARCHAR(45) | Order source |
+| `emails_sent` | TINYINT(1) | Emails dispatched flag |
+| `sales_recorded` | TINYINT(1) | Revenue recorded flag |
+| `utm_campaign` | VARCHAR(192) | UTM campaign |
+| `utm_term` | VARCHAR(192) | UTM term |
+| `utm_source` | VARCHAR(192) | UTM source |
+| `utm_medium` | VARCHAR(192) | UTM medium |
+| `utm_content` | VARCHAR(192) | UTM content |
+| `utm_id` | VARCHAR(192) | UTM ID |
+| `cart_hash` | VARCHAR(192) | Original cart hash |
+| `refer_url` | VARCHAR(192) | Referrer URL |
+| `meta` | JSON | Additional metadata |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_activity — activity log and audit trail">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `status` | VARCHAR(20) | `success`, `warning`, `failed`, `info` |
+| `log_type` | VARCHAR(20) | `activity`, `api` |
+| `module_type` | VARCHAR(100) | Full model class path |
+| `module_id` | BIGINT | Related object ID |
+| `module_name` | VARCHAR(192) | `order`, `product`, `user`, `coupon`, `subscription`, etc. |
+| `user_id` | BIGINT UNSIGNED | Acting user ID |
+| `title` | VARCHAR(192) | Log title |
+| `content` | LONGTEXT | Log content |
+| `read_status` | VARCHAR(20) | `read` or `unread` |
+| `created_by` | VARCHAR(100) | Creator name or `FCT-BOT` |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_scheduled_actions — background job queue">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `scheduled_at` | DATETIME | When to execute |
+| `action` | VARCHAR(192) | Action name |
+| `status` | VARCHAR(20) | `pending`, `processing`, `completed`, `failed` |
+| `group` | VARCHAR(100) | `order`, `subscription`, etc. |
+| `object_id` | BIGINT UNSIGNED | Related object ID |
+| `object_type` | VARCHAR(100) | Object type |
+| `completed_at` | TIMESTAMP | Completion time |
+| `retry_count` | INT UNSIGNED | Retry attempts |
+| `data` | JSON | Action data |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+| `response_note` | LONGTEXT | Execution result |
+
+  </Accordion>
+
+  <Accordion title="fct_retention_snapshots — subscription retention analytics">
+
+Pre-computed cohort retention data used for analytics dashboards.
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `cohort` | VARCHAR(7) | `YYYY-MM` — month the cohort first subscribed |
+| `period` | VARCHAR(7) | `YYYY-MM` — measurement month |
+| `product_id` | BIGINT UNSIGNED | Product ID (`NULL` = all products) |
+| `cohort_customers` | INT UNSIGNED | Customers at cohort start |
+| `cohort_mrr` | BIGINT UNSIGNED | MRR at cohort start in cents |
+| `retained_customers` | INT UNSIGNED | Customers retained at period |
+| `retained_mrr` | BIGINT UNSIGNED | MRR retained at period in cents |
+| `new_customers` | INT UNSIGNED | Returned customers |
+| `churned_customers` | INT UNSIGNED | Churned in period |
+| `retention_rate_customers` | DECIMAL(5,2) | Customer retention percentage |
+| `retention_rate_mrr` | DECIMAL(5,2) | MRR retention percentage |
+| `period_offset` | INT UNSIGNED | Months since cohort start |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+  <Accordion title="fct_webhook_logger — incoming webhook logs">
+
+| Column | Type | Description |
+|--------|------|-------------|
+| `id` | BIGINT UNSIGNED | Primary key |
+| `source` | VARCHAR(20) | Webhook source (`stripe`, `paypal`) |
+| `event_type` | VARCHAR(100) | Event type |
+| `payload` | LONGTEXT | Raw payload |
+| `status` | VARCHAR(20) | Processing status |
+| `created_at` | DATETIME | Creation time |
+| `updated_at` | DATETIME | Last update time |
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Meta tables
+
+Each core object type has its own key-value metadata table.
+
+| Table | FK column | Parent table |
+|-------|-----------|-------------|
+| `fct_order_meta` | `order_id` | `fct_orders` |
+| `fct_customer_meta` | `customer_id` | `fct_customers` |
+| `fct_subscription_meta` | `subscription_id` | `fct_subscriptions` |
+| `fct_product_meta` | `object_id` | product or variation |
+| `fct_meta` | `object_id` | general purpose |
+
+All meta tables share the same structure: `id`, `{parent}_id`, `meta_key` (VARCHAR 192), `meta_value` (LONGTEXT), `created_at`, `updated_at`.
+
+---
+
+## Common report queries
+
+The examples below use `wp_` as the table prefix. Substitute your actual prefix if different.
+
+<AccordionGroup>
+
+  <Accordion title="Daily sales report (last 30 days)">
+
+```sql
+SELECT
+    DATE(created_at) AS date,
+    COUNT(*) AS order_count,
+    SUM(total_amount) / 100 AS gross_sales,
+    SUM(total_refund) / 100 AS refunds,
+    (SUM(total_amount) - SUM(total_refund)) / 100 AS net_sales
+FROM wp_fct_orders
+WHERE payment_status IN ('paid', 'partially_refunded', 'partially_paid')
+    AND mode = 'live'
+    AND created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+GROUP BY DATE(created_at)
+ORDER BY date DESC;
+```
+
+  </Accordion>
+
+  <Accordion title="Customer lifetime value (top 100)">
+
+```sql
+SELECT
+    c.id,
+    c.email,
+    c.first_name,
+    c.last_name,
+    c.ltv / 100 AS lifetime_value,
+    c.purchase_count,
+    c.first_purchase_date,
+    c.last_purchase_date
+FROM wp_fct_customers c
+WHERE c.ltv > 0
+ORDER BY c.ltv DESC
+LIMIT 100;
+```
+
+  </Accordion>
+
+  <Accordion title="Churn analysis (last 30 days)">
+
+```sql
+SELECT
+    COUNT(*) AS churned_subscriptions,
+    SUM(recurring_total) / 100 AS lost_mrr
+FROM wp_fct_subscriptions
+WHERE status = 'canceled'
+    AND canceled_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY);
+```
+
+  </Accordion>
+
+  <Accordion title="Revenue by payment method">
+
+```sql
+SELECT
+    payment_method,
+    COUNT(*) AS order_count,
+    SUM(total_amount) / 100 AS total_revenue
+FROM wp_fct_orders
+WHERE payment_status IN ('paid', 'partially_refunded')
+    AND mode = 'live'
+GROUP BY payment_method
+ORDER BY total_revenue DESC;
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+---
+
+## Status reference
+
+<Tabs>
+  <Tab title="Order status">
+
+| Value | Description |
+|-------|-------------|
+| `processing` | Order received, awaiting fulfillment |
+| `completed` | Order fulfilled |
+| `on-hold` | Awaiting action |
+| `canceled` | Order canceled |
+| `failed` | Payment or processing failed |
+
+  </Tab>
+  <Tab title="Payment status">
+
+| Value | Description |
+|-------|-------------|
+| `pending` | Awaiting payment |
+| `paid` | Fully paid |
+| `partially_paid` | Partial payment received |
+| `failed` | Payment failed |
+| `refunded` | Fully refunded |
+| `partially_refunded` | Partially refunded |
+| `authorized` | Payment authorized, not yet captured |
+
+  </Tab>
+  <Tab title="Subscription status">
+
+| Value | Description |
+|-------|-------------|
+| `pending` | Awaiting initial payment |
+| `intended` | Payment intent created |
+| `trialing` | In trial period |
+| `active` | Active and billing |
+| `failing` | Payment retry in progress |
+| `paused` | Temporarily paused |
+| `past_due` | Payment overdue |
+| `expiring` | About to expire |
+| `canceled` | Canceled |
+| `expired` | Billing period ended |
+| `completed` | All billing cycles completed |
+
+  </Tab>
+  <Tab title="Shipping status">
+
+| Value | Description |
+|-------|-------------|
+| `unshipped` | Not yet shipped |
+| `shipped` | In transit |
+| `delivered` | Delivered |
+| `unshippable` | Digital or service item |
+
+  </Tab>
+  <Tab title="Order type">
+
+| Value | Description |
+|-------|-------------|
+| `payment` | One-time purchase |
+| `subscription` | Initial subscription order |
+| `renewal` | Subscription renewal charge |
+
+  </Tab>
+</Tabs>

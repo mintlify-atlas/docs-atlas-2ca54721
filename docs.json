@@ -1,122 +1,106 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "FluentCart",
+  "theme": "almond",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#05059c",
+    "light": "#bdbee0",
+    "dark": "#7c7cc0"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "https://media.brand.dev/cb507c0b-4956-426f-958f-6d5128b03d46.jpg",
+  "logo": {
+    "light": "https://media.brand.dev/a9488573-3a12-4108-898f-9878003d3ab2.webp",
+    "dark": "https://media.brand.dev/a9488573-3a12-4108-898f-9878003d3ab2.webp"
+  },
+  "navbar": {
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/fluent-cart/fluent-cart"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/fluent-cart/fluent-cart"
+    }
+  },
   "navigation": {
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting started",
+            "group": "Get Started",
             "pages": [
-              "index",
-              "quickstart",
-              "development"
+              "introduction",
+              "installation",
+              "quickstart"
             ]
           },
           {
-            "group": "Customization",
+            "group": "Store Management",
             "pages": [
-              "essentials/settings",
-              "essentials/navigation"
+              "store/products",
+              "store/orders",
+              "store/customers",
+              "store/coupons"
             ]
           },
           {
-            "group": "Writing content",
+            "group": "Payments & Subscriptions",
             "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
+              "payments/payment-gateways",
+              "payments/subscriptions",
+              "payments/refunds"
             ]
           },
           {
-            "group": "AI tools",
+            "group": "Shipping & Tax",
             "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
+              "configuration/shipping",
+              "configuration/tax"
+            ]
+          },
+          {
+            "group": "Integrations & Modules",
+            "pages": [
+              "integrations/overview",
+              "integrations/email-notifications",
+              "integrations/woocommerce-migration"
             ]
           }
         ]
       },
       {
-        "tab": "API reference",
+        "tab": "Developer Reference",
         "groups": [
           {
-            "group": "API documentation",
+            "group": "Extending FluentCart",
             "pages": [
-              "api-reference/introduction"
+              "developer/hooks-overview",
+              "developer/actions",
+              "developer/filters",
+              "developer/custom-payment-gateway"
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "REST API",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
+              "api/overview",
+              "api/products",
+              "api/orders",
+              "api/customers"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "developer/database-schema",
+              "developer/shortcodes",
+              "developer/customer-portal"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
+    ]
   }
 }

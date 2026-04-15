@@ -1,0 +1,553 @@
+---
+title: "REST API Endpoints for Products"
+description: "Complete reference for FluentCart REST API product endpoints: list, create, update pricing, manage inventory, duplicate, and delete products and variants."
+---
+
+FluentCart's product endpoints let you manage the full product lifecycle, including creating products, updating pricing and inventory, duplicating items, and managing product variations. All endpoints are prefixed with `/?fluentcart-api/products` and require an authenticated WordPress session.
+
+<Info>
+All monetary values stored on variations (`item_price`, `compare_price`) are in **currency units** (e.g., dollars), not cents. Order-level totals use cents. See the [database schema](/developer/database-schema) for details.
+</Info>
+
+---
+
+## List products
+
+Retrieves a paginated list of products.
+
+```
+GET /?fluentcart-api/products
+```
+
+**Required permission:** `products/view`
+
+### Query parameters
+
+<ParamField query="search" type="string">
+  Filter products by title keyword.
+</ParamField>
+
+<ParamField query="page" type="integer" default="1">
+  Page number for pagination.
+</ParamField>
+
+<ParamField query="per_page" type="integer" default="15">
+  Number of products per page.
+</ParamField>
+
+<ParamField query="order_by" type="string" default="ID">
+  Column to sort by. Common values: `ID`, `post_title`, `post_date`.
+</ParamField>
+
+<ParamField query="order_type" type="string" default="DESC">
+  Sort direction. `ASC` or `DESC`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="products" type="object">
+  Paginated product collection.
+  <Expandable title="products object">
+    <ResponseField name="data" type="array">
+      Array of product objects.
+    </ResponseField>
+    <ResponseField name="current_page" type="integer">
+      Current page number.
+    </ResponseField>
+    <ResponseField name="per_page" type="integer">
+      Items per page.
+    </ResponseField>
+    <ResponseField name="total" type="integer">
+      Total number of matching products.
+    </ResponseField>
+    <ResponseField name="last_page" type="integer">
+      Total number of pages.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/products&search=shirt&per_page=10" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Create product
+
+Creates a new product and its default variation.
+
+```
+POST /?fluentcart-api/products
+```
+
+**Required permission:** `products/create`
+
+### Body parameters
+
+<ParamField body="post_title" type="string" required>
+  The product title. Used to generate the URL slug.
+</ParamField>
+
+<ParamField body="post_status" type="string" default="draft">
+  WordPress post status. Typically `publish` or `draft`.
+</ParamField>
+
+<ParamField body="detail" type="object" required>
+  Product detail object.
+  <Expandable title="detail fields">
+    <ParamField body="detail.fulfillment_type" type="string" required>
+      How the product is delivered. One of: `physical`, `digital`, `service`, `mixed`.
+    </ParamField>
+    <ParamField body="detail.variation_type" type="string">
+      Variation structure. One of: `simple`, `simple_variation`, `advance_variation`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+<ResponseField name="data" type="object">
+  <Expandable title="data fields">
+    <ResponseField name="ID" type="integer">
+      WordPress post ID of the new product.
+    </ResponseField>
+    <ResponseField name="variant" type="object">
+      The default variation created with the product.
+    </ResponseField>
+    <ResponseField name="product_details" type="object">
+      The product detail record.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/products" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "post_title": "Classic T-Shirt",
+    "post_status": "publish",
+    "detail": {
+      "fulfillment_type": "physical",
+      "variation_type": "simple"
+    }
+  }'
+```
+
+---
+
+## Get single product
+
+Retrieves a single product by its WordPress post ID.
+
+```
+GET /?fluentcart-api/products/{product}
+```
+
+**Required permission:** `products/view`
+
+### Path parameters
+
+<ParamField path="product" type="integer" required>
+  WordPress post ID of the product.
+</ParamField>
+
+### Query parameters
+
+<ParamField query="with" type="array">
+  Eager-load relationships. Supported values: `detail`, `variants`, `downloadable_files`, `product_menu`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="product" type="object">
+  Full product object including post data.
+</ResponseField>
+<ResponseField name="taxonomies" type="array">
+  Taxonomy terms associated with the product (categories, brands, etc.).
+</ResponseField>
+<ResponseField name="product_menu" type="object">
+  Admin sidebar menu for the product, returned when `with=product_menu`.
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/products/42?with[]=detail&with[]=variants" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Update product pricing
+
+Updates a product's pricing data, variants, and related detail fields.
+
+```
+POST /?fluentcart-api/products/{postId}/pricing
+```
+
+**Required permission:** `products/edit`
+
+### Path parameters
+
+<ParamField path="postId" type="integer" required>
+  WordPress post ID of the product.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="detail" type="object">
+  Product detail fields to update, including `variation_type` and `fulfillment_type`.
+</ParamField>
+
+<ParamField body="variants" type="array">
+  Array of variation objects to update. Each must include an `id` field.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+<ResponseField name="data" type="object">
+  Updated product data.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/products/42/pricing" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "detail": { "variation_type": "simple" },
+    "variants": [{ "id": 7, "item_price": 29.99, "compare_price": 39.99 }]
+  }'
+```
+
+---
+
+## Delete product
+
+Permanently deletes a product and all its associated data.
+
+```
+DELETE /?fluentcart-api/products/{product}
+```
+
+**Required permission:** `products/delete`
+
+### Path parameters
+
+<ParamField path="product" type="integer" required>
+  WordPress post ID of the product to delete.
+</ParamField>
+
+### Example
+
+```bash
+curl -X DELETE "https://example.com/?fluentcart-api/products/42" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Duplicate product
+
+Creates a copy of a product, saved as a draft. You can control which sub-data is copied.
+
+```
+POST /?fluentcart-api/products/{productId}/duplicate
+```
+
+**Required permission:** `products/create`
+
+### Path parameters
+
+<ParamField path="productId" type="integer" required>
+  WordPress post ID of the source product.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="import_stock_management" type="boolean" default="false">
+  Copy stock management settings from the source product.
+</ParamField>
+
+<ParamField body="import_license_settings" type="boolean" default="false">
+  Copy license key settings (requires licensing module).
+</ParamField>
+
+<ParamField body="import_downloadable_files" type="boolean" default="false">
+  Copy downloadable file associations.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="product_id" type="integer">
+  WordPress post ID of the newly created duplicate product.
+</ResponseField>
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/products/42/duplicate" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "import_stock_management": true,
+    "import_downloadable_files": false
+  }'
+```
+
+---
+
+## Update inventory
+
+Updates the stock count for a specific product variation.
+
+```
+PUT /?fluentcart-api/products/{postId}/update-inventory/{variantId}
+```
+
+**Required permission:** `products/edit`
+
+### Path parameters
+
+<ParamField path="postId" type="integer" required>
+  WordPress post ID of the product.
+</ParamField>
+
+<ParamField path="variantId" type="integer" required>
+  ID of the variation to update from `fct_product_variations.id`.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="total_stock" type="integer" required>
+  Total inventory quantity for this variation.
+</ParamField>
+
+<ParamField body="available" type="integer" required>
+  Quantity available for sale. Sets `stock_status` to `in-stock` when greater than 0.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X PUT "https://example.com/?fluentcart-api/products/42/update-inventory/7" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "total_stock": 100, "available": 95 }'
+```
+
+---
+
+## List product variants
+
+Returns a flat list of product variations, optionally filtered by parameters.
+
+```
+GET /?fluentcart-api/products/variants
+```
+
+**Required permission:** `products/view`
+
+### Query parameters
+
+<ParamField query="params" type="object">
+  Filter and pagination parameters passed to `ProductVariationResource::get()`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="variants" type="array">
+  Array of variation objects from `fct_product_variations`.
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/products/variants" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Create variant
+
+Adds a new variation to an existing product.
+
+```
+POST /?fluentcart-api/products/variants
+```
+
+**Required permission:** `products/create`
+
+### Body parameters
+
+<ParamField body="variants" type="object" required>
+  Variation data object.
+  <Expandable title="variants fields">
+    <ParamField body="variants.post_id" type="integer" required>
+      WordPress post ID of the parent product.
+    </ParamField>
+    <ParamField body="variants.variation_title" type="string" required>
+      Display name for the variation.
+    </ParamField>
+    <ParamField body="variants.item_price" type="number" required>
+      Price in currency units (e.g., `29.99`).
+    </ParamField>
+    <ParamField body="variants.fulfillment_type" type="string">
+      One of: `physical`, `digital`, `service`, `mixed`.
+    </ParamField>
+    <ParamField body="variants.payment_type" type="string">
+      `onetime` or `subscription`.
+    </ParamField>
+    <ParamField body="variants.other_info" type="object">
+      Additional metadata such as `payment_type`, `trial_days`, `billing_summary`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/products/variants" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "variants": {
+      "post_id": 42,
+      "variation_title": "Large / Blue",
+      "item_price": 34.99,
+      "fulfillment_type": "physical",
+      "payment_type": "onetime"
+    }
+  }'
+```
+
+---
+
+## Update variant
+
+Updates an existing product variation.
+
+```
+POST /?fluentcart-api/products/variants/{variantId}
+```
+
+**Required permission:** `products/edit`
+
+### Path parameters
+
+<ParamField path="variantId" type="integer" required>
+  ID of the variation to update from `fct_product_variations.id`.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="variants" type="object" required>
+  Fields to update on the variation. Must include `post_id` to resolve the parent product.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/products/variants/7" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "variants": {
+      "post_id": 42,
+      "variation_title": "Large / Red",
+      "item_price": 36.99
+    }
+  }'
+```
+
+---
+
+## Delete variant
+
+Deletes a product variation.
+
+```
+DELETE /?fluentcart-api/products/variants/{variantId}
+```
+
+**Required permission:** `products/delete`
+
+### Path parameters
+
+<ParamField path="variantId" type="integer" required>
+  ID of the variation to delete from `fct_product_variations.id`.
+</ParamField>
+
+### Example
+
+```bash
+curl -X DELETE "https://example.com/?fluentcart-api/products/variants/7" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Bulk actions
+
+Performs a bulk operation across multiple products.
+
+```
+POST /?fluentcart-api/products/do-bulk-action
+```
+
+**Required permission:** `products/edit`
+
+### Body parameters
+
+<ParamField body="action" type="string" required>
+  The bulk action to perform. Supported values depend on installed modules (e.g., `delete`, `publish`, `draft`).
+</ParamField>
+
+<ParamField body="product_ids" type="array" required>
+  Array of WordPress post IDs to apply the action to.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/products/do-bulk-action" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "action": "delete", "product_ids": [42, 43, 44] }'
+```

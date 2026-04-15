@@ -1,0 +1,125 @@
+{
+  "projectType": "saas",
+  "projectName": "FluentCart",
+  "projectDescription": "A performance-first, 100% open-source WordPress eCommerce plugin with blazing-fast checkouts, subscriptions, tax management, and a full REST API — built for modern stores.",
+  "theme": "almond",
+  "primaryColor": "#05059c",
+  "lightColor": "#bdbee0",
+  "darkColor": "#7c7cc0",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Store Management",
+            "pages": [
+              "store/products",
+              "store/orders",
+              "store/customers",
+              "store/coupons"
+            ]
+          },
+          {
+            "group": "Payments & Subscriptions",
+            "pages": [
+              "payments/payment-gateways",
+              "payments/subscriptions",
+              "payments/refunds"
+            ]
+          },
+          {
+            "group": "Shipping & Tax",
+            "pages": [
+              "configuration/shipping",
+              "configuration/tax"
+            ]
+          },
+          {
+            "group": "Integrations & Modules",
+            "pages": [
+              "integrations/overview",
+              "integrations/email-notifications",
+              "integrations/woocommerce-migration"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Developer Reference",
+        "groups": [
+          {
+            "group": "Extending FluentCart",
+            "pages": [
+              "developer/hooks-overview",
+              "developer/actions",
+              "developer/filters",
+              "developer/custom-payment-gateway"
+            ]
+          },
+          {
+            "group": "REST API",
+            "pages": [
+              "api/overview",
+              "api/products",
+              "api/orders",
+              "api/customers"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "developer/database-schema",
+              "developer/shortcodes",
+              "developer/customer-portal"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Performance-first architecture with separate shop database tables and custom schema",
+    "Full product management with variations, bundles, downloadables, and inventory control",
+    "Built-in subscription support with renewal billing and cancellation lifecycle hooks",
+    "Multiple payment gateways: Stripe, PayPal, Square, Airwallex, Paystack, and custom gateway API",
+    "Advanced tax management including EU VAT / OSS compliance and per-country tax rates",
+    "Flexible shipping zones and shipping class configuration",
+    "Coupon engine with eligibility rules, usage limits, and bulk actions",
+    "Headless-ready REST API with role-based permission controls",
+    "WooCommerce migration tooling for seamless store transfer",
+    "Rich Gutenberg block library and shortcode system for storefront customization",
+    "Webhook and event hook system (40+ action hooks) for deep integrations",
+    "Built-in analytics dashboard with reporting and export capabilities"
+  ],
+  "publicApiSurface": [
+    "FluentCartGeneralApi::addCustomerDashboardEndpoint()",
+    "FluentCartGeneralApi::registerCustomPaymentMethod()",
+    "Orders::get()",
+    "Orders::getByHash()",
+    "fluent_cart/order_paid (action hook)",
+    "fluent_cart/order_status_updated (action hook)",
+    "fluent_cart/subscription_eot (action hook)",
+    "fluent_cart/payments/subscription_status_changed (action hook)",
+    "fluent_cart/global_customer_menu_items (filter hook)",
+    "fluent_cart/customer_portal/custom_endpoints (filter hook)",
+    "fluent_cart/dummy_product_info (filter hook)",
+    "REST GET /products",
+    "REST POST /products",
+    "REST GET /orders",
+    "REST POST /orders",
+    "REST GET /customers",
+    "REST POST /customers",
+    "REST GET /coupons",
+    "REST POST /tax/configuration/settings",
+    "REST GET /settings/payment-methods"
+  ]
+}

@@ -1,0 +1,159 @@
+---
+title: "Tax Configuration and EU VAT in FluentCart"
+description: "Configure FluentCart tax: create classes, set per-country rates, enable exclusive or inclusive tax, and set up EU VAT and OSS compliance for your store."
+---
+
+FluentCart includes a full tax engine that supports exclusive and inclusive tax, multiple tax classes, per-country rates, and EU VAT compliance including the One Stop Shop (OSS) scheme. Tax must be enabled before any rates are applied. Once enabled, FluentCart automatically creates three default tax classes — Standard, Reduced, and Zero — and recalculates tax amounts whenever the customer's address changes at checkout.
+
+<Note>
+All monetary values, including tax amounts, are stored in cents in the database.
+</Note>
+
+## Enabling tax
+
+Go to **FluentCart > Settings > Tax** and toggle **Enable Tax** to `yes`. Save the settings. FluentCart will create the default tax classes if they do not already exist.
+
+---
+
+<Tabs>
+  <Tab title="Standard tax setup">
+    ## Tax classes
+
+    Tax classes group products by the rate they attract. FluentCart ships with three default classes:
+
+    | Class | Slug | Default priority | Description |
+    |---|---|---|---|
+    | Standard | `standard` | 10 | Standard rate for most products |
+    | Reduced | `reduced` | 5 | Reduced rate for essential goods |
+    | Zero | `zero` | 2 | Zero rate for exempt products |
+
+    You can create additional classes from **FluentCart > Settings > Tax > Tax Classes**. Each class has a **Title**, an optional **Description**, a **Priority** (higher priority classes are applied first), and an optional list of product categories the class applies to automatically.
+
+    Assign a tax class to a product in the product editor. If no class is assigned, the Standard class is used.
+
+    ## Tax rates
+
+    Tax rates define the percentage charged for a given class in a given country. Go to **FluentCart > Settings > Tax > Tax Rates** and add a country. For each country you can configure one or more rates, one per tax class.
+
+    Each rate record has the following fields:
+
+    | Field | Description |
+    |---|---|
+    | **Country** | ISO 3166-1 alpha-2 country code. |
+    | **State** | Optional. Restricts the rate to a specific state or province. |
+    | **Postcode** | Optional. Restricts the rate to a specific postcode. |
+    | **City** | Optional. Restricts the rate to a specific city. |
+    | **Rate** | The tax percentage (e.g., `20` for 20%). |
+    | **Name** | A label shown on invoices and the checkout summary. |
+    | **Priority** | When multiple rates match, the highest-priority rate wins. |
+    | **Compound** | When enabled, this rate is applied on top of other taxes already calculated. |
+    | **For Shipping** | A separate rate applied to shipping charges. Leave blank to use the product rate. |
+    | **Tax Class** | The class this rate belongs to. |
+
+    You can also save a **Tax ID** (such as a VAT number or ABN) for each country. This ID is included on invoices generated for orders from that country. Common tax ID labels by country:
+
+    - Australia — ABN
+    - United Kingdom — VAT
+    - United States — EIN / Sales Tax
+    - Canada — GST / HST / PST / QST
+    - India — GST
+
+    ## Tax calculation settings
+
+    Open **FluentCart > Settings > Tax > Configuration** to control how tax is calculated.
+
+    | Setting | Options | Description |
+    |---|---|---|
+    | **Tax inclusion** | `included` / `excluded` | Whether product prices are displayed with tax included or excluded. |
+    | **Tax calculation basis** | `billing` / `shipping` / `store` | Which address is used to look up the applicable tax rate. |
+    | **Tax rounding** | `item` | Rounding is applied per line item. |
+
+    ### Tax behavior values
+
+    Internally, FluentCart tracks tax behavior with a numeric code stored on each cart and order:
+
+    | Value | Meaning |
+    |---|---|
+    | `0` | No tax applied (e.g., after a valid EU reverse charge) |
+    | `1` | Tax excluded — tax is added on top of the displayed price |
+    | `2` | Tax included — tax is extracted from the displayed price |
+
+    ### How tax is calculated
+
+    **Tax excluded (behavior = 1):** Tax is calculated as `(line_total × rate) / 100` and added to the line total. The order total includes `tax_total` and `shipping_tax` as separate additions.
+
+    **Tax included (behavior = 2):** Tax is extracted from the price using `price − (price / (1 + rate / 100))`. The line total does not change; the tax amount is shown as an informational line on the checkout summary.
+
+    When the **Tax calculation basis** is set to `shipping` but the customer has not opted to ship to a different address, FluentCart falls back to the billing address automatically.
+
+    ## Viewing filed tax records
+
+    Go to **FluentCart > Tax** to see a list of all tax records associated with orders. You can select records and mark them as filed using the **Mark as Filed** action. Filed records are timestamped with the date they were marked. This gives you a simple audit trail for periodic tax filings.
+  </Tab>
+
+  <Tab title="EU VAT setup">
+    ## EU VAT overview
+
+    FluentCart supports EU VAT compliance for merchants selling to customers in EU member states. The EU VAT features include:
+
+    - Displaying a VAT number field at checkout for EU customers.
+    - Validating VAT numbers in real time via the EU VIES web service.
+    - Applying reverse charge when a valid B2B VAT number is provided.
+    - Configuring per-country EU tax rate overrides.
+    - OSS (One Stop Shop) registration for simplified cross-border VAT reporting.
+
+    <Warning>
+    VAT number validation uses the EU VIES SOAP API. Your server must have the PHP `SoapClient` extension enabled. If SOAP is unavailable, validation will fail with an error message.
+    </Warning>
+
+    ## Configuring EU VAT
+
+    <Steps>
+      <Step title="Enable tax">
+        Go to **FluentCart > Settings > Tax** and set **Enable Tax** to `yes`. Save.
+      </Step>
+      <Step title="Enable EU VAT number collection">
+        In the same settings panel, find **EU VAT Settings** and set **Require VAT Number** to `yes`. This adds a VAT number input field to the checkout form whenever the customer's address is in an EU country.
+      </Step>
+      <Step title="Configure reverse charge behavior">
+        Set **Local Reverse Charge** to control whether reverse charge is applied to domestic transactions:
+
+        - `yes` (default) — reverse charge is applied even when the customer is in the same country as the store.
+        - `no` — reverse charge only applies for cross-border EU transactions.
+      </Step>
+      <Step title="Set your cross-border registration method">
+        Go to **FluentCart > Settings > Tax > EU VAT > Cross-Border Settings** and choose one of:
+
+        - **OSS** — you are registered under One Stop Shop. Select the country of OSS registration and enter your OSS VAT number.
+        - **Home** — you use your home country VAT registration. Select your home country and enter your home VAT number.
+        - **Specific** — you manage registrations on a per-country basis.
+      </Step>
+      <Step title="Configure per-country EU rate overrides">
+        Go to **FluentCart > Settings > Tax > EU VAT > OSS Tax Overrides**. For each EU member state where you need a specific rate, select the country and enter rates for the Standard, Reduced, and Zero classes. You can also set a separate shipping tax override per country.
+      </Step>
+      <Step title="Optionally exclude categories from reverse charge">
+        In EU VAT Settings, use **Reverse Charge Excluded Categories** to select product categories that should always be taxed, even when the customer provides a valid VAT number.
+      </Step>
+    </Steps>
+
+    ## How VAT number validation works at checkout
+
+    When the customer's address is in an EU country and the **Require VAT Number** setting is enabled, a VAT number input appears in the checkout form. When the customer submits a VAT number:
+
+    1. FluentCart strips any country prefix from the number.
+    2. The number is validated against the EU VIES API using the customer's country code.
+    3. If the number is valid, the business name and address returned by VIES are stored on the cart.
+    4. Tax is set to zero (reverse charge) unless the transaction is excluded by category, or local reverse charge is disabled and the customer is in the same country as the store.
+    5. The validated VAT number and company name are recorded on the order and saved to the customer profile.
+
+    If the customer removes their VAT number, tax is recalculated at the standard rate for their country.
+
+    ## EU VAT countries
+
+    FluentCart recognises all 27 EU member states for VAT purposes: Austria (AT), Belgium (BE), Bulgaria (BG), Croatia (HR), Cyprus (CY), Czech Republic (CZ), Denmark (DK), Estonia (EE), Finland (FI), France (FR), Germany (DE), Greece (GR), Hungary (HU), Ireland (IE), Italy (IT), Latvia (LV), Lithuania (LT), Luxembourg (LU), Malta (MT), Netherlands (NL), Poland (PL), Portugal (PT), Romania (RO), Slovakia (SK), Slovenia (SI), Spain (ES), and Sweden (SE).
+
+    ## EU tax rate management
+
+    EU tax rates are stored with `group = EU` in the `fct_tax_rates` table. You can view and edit them from **FluentCart > Settings > Tax > EU VAT**. Rates are grouped by country and ordered by class. The `for_shipping` column on each rate record holds the override rate applied to shipping charges for that country; delete the override to revert to the standard product rate.
+  </Tab>
+</Tabs>

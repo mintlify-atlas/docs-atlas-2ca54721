@@ -1,0 +1,52 @@
+---
+title: "FluentCart: Faster WordPress Ecommerce"
+description: "FluentCart is open-source WordPress eCommerce. Dedicated DB tables for speed, built-in subscriptions, no transaction fees, and a full headless-ready REST API."
+---
+
+FluentCart is a fully open-source WordPress eCommerce plugin built from scratch by [WPManageNinja](https://wpmanageninja.com) — the team behind FluentForms, FluentCRM, and other plugins trusted by over 1.3 million active installs. Unlike legacy eCommerce solutions that slow down as your catalog grows, FluentCart uses its own dedicated database tables, efficient queries, and a modern architecture to keep your store fast at any scale.
+
+## What makes FluentCart different
+
+FluentCart was designed with three clear priorities: performance, simplicity, and full openness.
+
+- **Performance-first architecture** — FluentCart uses separate database tables instead of WordPress post meta, eliminating the query overhead that slows down large stores.
+- **No transaction fees** — FluentCart charges nothing on top of your payment gateway's own fees.
+- **Built-in subscriptions** — Recurring billing with flexible intervals, trial periods, and lifecycle hooks ships in the core plugin — no add-on required.
+- **Zero bloat** — Every feature is scoped to what store operators actually need, keeping the plugin footprint small and load times low.
+- **Headless-ready REST API** — A full REST API lets you use FluentCart as a backend for custom storefronts or external integrations.
+- **Developer-friendly** — The plugin exposes action and filter hooks throughout the order lifecycle, payment processing, and product management.
+
+## Architecture overview
+
+FluentCart's backend is written in PHP and built on the [WPFluent framework](https://github.com/wpfluent/framework), a lightweight MVC framework for WordPress plugins. The admin interface is a Vue 3 single-page application that communicates with the backend over a REST API registered under the `fluent-cart` namespace. This clean separation means the admin UI can be replaced or extended independently of the server-side logic.
+
+## Feature overview
+
+<CardGroup cols={2}>
+  <Card title="Products" icon="box" href="/store/products">
+    Simple, variable, bundle, and downloadable products with inventory tracking and variant management.
+  </Card>
+  <Card title="Payment gateways" icon="credit-card" href="/payments/payment-gateways">
+    Connect Stripe, PayPal, and other gateways. Build custom gateways with the provided abstract class.
+  </Card>
+  <Card title="Subscriptions" icon="rotate" href="/payments/subscriptions">
+    Recurring billing with configurable intervals, trial periods, and subscription lifecycle hooks.
+  </Card>
+  <Card title="Tax" icon="percent" href="/configuration/tax">
+    Per-country tax rates, EU VAT and OSS compliance, and configurable tax classes.
+  </Card>
+  <Card title="Shipping" icon="truck" href="/configuration/shipping">
+    Zone-based shipping with flat-rate, free shipping, and class-based rate configuration.
+  </Card>
+  <Card title="Developer hooks" icon="code" href="/developer/hooks-overview">
+    Action and filter hooks throughout the order lifecycle, payments, and product management.
+  </Card>
+</CardGroup>
+
+## Version and license
+
+FluentCart is currently at version **1.3.15** and is licensed under the **GNU General Public License v3 (GPLv3)** — the same license as WordPress itself. You are free to audit, modify, fork, and redistribute the code.
+
+<Note>
+  The full source code is available on [GitHub](https://github.com/fluent-cart/fluent-cart). Bug reports, feature requests, and pull requests are welcome. Community discussion happens at [community.wpmanageninja.com](https://community.wpmanageninja.com/portal/space/fluent-cart/home).
+</Note>

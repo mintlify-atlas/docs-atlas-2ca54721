@@ -1,0 +1,147 @@
+---
+title: "Process Refunds in FluentCart"
+description: "Refund FluentCart orders in full or partially from the admin. Stripe and PayPal refunds are automatic. Covers validation, refund hooks, and dispute handling."
+---
+
+FluentCart supports both full and partial refunds on orders. When you issue a refund from the admin, FluentCart creates a refund transaction record locally and, for gateways that support remote refunds (Stripe and PayPal), automatically submits the refund to the payment provider as well. You do not need to log in to Stripe or PayPal separately to process the refund.
+
+## Permission required
+
+Issuing a refund requires the `orders/can_refund` permission. Administrators have this permission by default. Store managers or custom roles must be granted it explicitly under **FluentCart → Settings → Roles**.
+
+## How to issue a refund
+
+<Steps>
+  <Step title="Open the order">
+    Go to **FluentCart → Orders** and open the order you want to refund.
+  </Step>
+  <Step title="Click Refund">
+    On the order detail page, click the **Refund** button in the transactions section.
+  </Step>
+  <Step title="Select the transaction and enter the amount">
+    Choose the original charge transaction. Enter the refund amount. For a full refund, enter the full paid amount. For a partial refund, enter any amount up to the remaining refundable balance on that transaction.
+  </Step>
+  <Step title="Optionally cancel the associated subscription">
+    If the order has an associated subscription, a **Cancel Subscription** checkbox is available. When checked, FluentCart will cancel the subscription at the gateway level after processing the refund.
+  </Step>
+  <Step title="Confirm the refund">
+    Click **Confirm Refund**. FluentCart validates the amount, creates the refund transaction, and attempts the gateway-side refund automatically.
+  </Step>
+</Steps>
+
+<Note>
+  For orders paid via Stripe or PayPal, the gateway refund is processed automatically. For Cash on Delivery and other gateways without remote refund support, the refund is recorded locally only. A warning is logged if the gateway refund attempt fails, but the local refund record is still created.
+</Note>
+
+## Refund validation rules
+
+Before creating a refund, FluentCart enforces these checks:
+
+- The refund amount must be greater than zero.
+- The refund amount cannot exceed the **net paid amount** (`total_paid − total_refunded`) on the order.
+- The refund amount cannot exceed the **maximum refundable amount** on the specific transaction being refunded.
+
+If any check fails, the refund is rejected and no transaction record is created.
+
+## Refund statuses
+
+| Status | Where it appears | Meaning |
+|---|---|---|
+| `refunded` | `payment_status` on order | The full paid amount has been refunded. |
+| `partially_refunded` | `payment_status` on order | A portion of the paid amount has been refunded; the remainder is still held. |
+| `refunded` | `status` on refund transaction | The individual refund transaction was processed successfully. |
+
+FluentCart tracks the cumulative refunded amount in the `total_refunded` field on the order. Each refund transaction also stores a `parent_id` reference in its `meta` field pointing to the original charge transaction.
+
+## What happens to inventory and subscriptions on refund
+
+**Inventory:** Refund includes an optional `manageStock` flag. When set to `true`, FluentCart restores stock for the refunded order items. This flag is passed through the `fluent_cart/order_refunded` hook so integrations can act on it.
+
+**Subscriptions:** If the **Cancel Subscription** option is selected at refund time and the transaction has an associated subscription, FluentCart calls `cancelRemoteSubscription` on the subscription model. This cancels the subscription at the gateway and sets its local status to `canceled`. The `fluent_cart/subscription_canceled` hook fires after the subscription is cancelled.
+
+## Dispute handling
+
+For transactions on Stripe and PayPal, you can accept an open dispute directly from the order detail page without leaving FluentCart.
+
+- **Stripe:** FluentCart calls the Stripe API to close the dispute via `disputes/{id}/close`.
+- **PayPal:** FluentCart calls the PayPal API to accept the dispute claim via `customer/disputes/{id}/accept-claim`.
+
+After accepting, the dispute is resolved on the gateway side. The transaction retains the dispute metadata for reference.
+
+## Lifecycle hooks
+
+<AccordionGroup>
+  <Accordion title="fluent_cart/order_refunded">
+    Fires on every refund, whether full or partial.
+
+    ```php
+    add_action('fluent_cart/order_refunded', function ($data) {
+        $order            = $data['order'];
+        $transaction      = $data['transaction'];   // the refund transaction
+        $customer         = $data['customer'];
+        $refundedItemIds  = $data['refunded_item_ids'];
+        $refundedAmount   = $data['refunded_amount'];
+        $manageStock      = $data['manage_stock'];  // bool
+        $type             = $data['type'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/order_fully_refunded">
+    Fires only when the order has been fully refunded.
+
+    ```php
+    add_action('fluent_cart/order_fully_refunded', function ($data) {
+        $order           = $data['order'];
+        $transaction     = $data['transaction'];
+        $customer        = $data['customer'];
+        $refundedItems   = $data['refunded_items'];
+        $refundedAmount  = $data['refunded_amount'];
+        $manageStock     = $data['manage_stock'];
+        $type            = $data['type'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/order_partially_refunded">
+    Fires only when the order has been partially refunded.
+
+    ```php
+    add_action('fluent_cart/order_partially_refunded', function ($data) {
+        $order           = $data['order'];
+        $transaction     = $data['transaction'];
+        $customer        = $data['customer'];
+        $refundedItems   = $data['refunded_items'];
+        $refundedAmount  = $data['refunded_amount'];
+        $manageStock     = $data['manage_stock'];
+        $type            = $data['type'];
+    });
+    ```
+  </Accordion>
+  <Accordion title="fluent_cart/subscription_canceled (on refund)">
+    Fires when a subscription is cancelled as a result of a refund with the **Cancel Subscription** option checked.
+
+    ```php
+    add_action('fluent_cart/subscription_canceled', function ($data) {
+        $subscription = $data['subscription'];
+        $order        = $data['order'];
+        $customer     = $data['customer'];
+        $reason       = $data['reason']; // 'refunded'
+    });
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Manual refund override
+
+If you need to bypass the gateway refund call and record a refund as manually processed, you can use the `fluent_cart/order_refund_manually` filter:
+
+```php
+add_filter('fluent_cart/order_refund_manually', function ($manualRefund, $context) {
+    // Return ['status' => 'yes', 'source' => 'bank_transfer'] to mark as manual
+    return [
+        'status' => 'yes',
+        'source' => 'bank_transfer',
+    ];
+}, 10, 2);
+```
+
+When this filter returns `status: yes`, FluentCart skips the gateway refund call and records the refund as manually processed. The `source` string is included in the admin activity log.

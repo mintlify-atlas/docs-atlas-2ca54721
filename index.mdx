@@ -1,97 +1,86 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "FluentCart: Open Source WordPress Ecommerce"
+description: "FluentCart is a performance-first, 100% open-source WordPress eCommerce plugin. Faster checkouts, zero bloat, subscriptions, and a full REST API included."
 ---
 
-## Setting up
+FluentCart is a modern WordPress eCommerce plugin built from the ground up for speed and simplicity. It ships with everything you need to run a serious store — product management, subscriptions, tax, shipping, coupons, analytics, and a headless-ready REST API — all in a single, zero-bloat plugin with no transaction fees.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Installation" icon="plug" href="/installation">
+    Install FluentCart from WordPress.org or build from source in minutes.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Set up your store, add your first product, and accept your first payment.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Payment Gateways" icon="credit-card" href="/payments/payment-gateways">
+    Connect Stripe, PayPal, Square, Airwallex, Paystack, or a custom gateway.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Developer Hooks" icon="code" href="/developer/hooks-overview">
+    Extend FluentCart with 40+ action and filter hooks.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What's inside FluentCart
 
-Everything you need to create world-class documentation.
+FluentCart replaces legacy eCommerce solutions with a modern, lightweight engine built specifically for WordPress.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={3}>
+  <Card title="Products & Variations" icon="box" href="/store/products">
+    Simple, variable, bundle, and downloadable products with full inventory control.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Orders & Customers" icon="users" href="/store/orders">
+    Manage orders and customer records with advanced filtering and bulk actions.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Subscriptions" icon="rotate" href="/payments/subscriptions">
+    Recurring billing with flexible intervals, trial periods, and lifecycle hooks.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="Tax Management" icon="percent" href="/configuration/tax">
+    Per-country tax rates, EU VAT / OSS compliance, and tax classes.
   </Card>
-</Columns>
+  <Card title="Shipping Zones" icon="truck" href="/configuration/shipping">
+    Zone-based shipping with class rates and method configuration.
+  </Card>
+  <Card title="Coupons" icon="tag" href="/store/coupons">
+    Percentage and fixed discounts with eligibility rules and usage limits.
+  </Card>
+</CardGroup>
 
-## Need inspiration?
+## Get started
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Install the plugin">
+    Download FluentCart from [WordPress.org](https://wordpress.org/plugins/fluent-cart/) or install it directly from your WordPress dashboard under **Plugins → Add New**.
+  </Step>
+  <Step title="Run the setup wizard">
+    After activation, FluentCart's onboarding wizard guides you through store currency, address, and page creation.
+  </Step>
+  <Step title="Add your first product">
+    Go to **FluentCart → Products → Add New** and configure pricing, inventory, and product type.
+  </Step>
+  <Step title="Connect a payment gateway">
+    Navigate to **FluentCart → Settings → Payment Methods** and enable Stripe, PayPal, or another supported gateway.
+  </Step>
+</Steps>
+
+<Note>
+  FluentCart is licensed under GPLv3. You can audit, modify, fork, and extend it freely. Contributions are welcome on [GitHub](https://github.com/fluent-cart/fluent-cart).
+</Note>
+
+## Explore the developer reference
+
+If you're building custom integrations or extending FluentCart for your clients, head to the Developer Reference tab for hooks documentation, the REST API reference, and the database schema.
+
+<CardGroup cols={2}>
+  <Card title="REST API Overview" icon="webhook" href="/api/overview">
+    Full REST API with role-based permissions for products, orders, customers, and more.
+  </Card>
+  <Card title="Custom Payment Gateway" icon="building-columns" href="/developer/custom-payment-gateway">
+    Build and register a custom payment gateway using the AbstractPaymentGateway class.
+  </Card>
+  <Card title="Database Schema" icon="database" href="/developer/database-schema">
+    Complete schema reference for all FluentCart tables — useful for custom reporting.
+  </Card>
+  <Card title="WooCommerce Migration" icon="arrow-right-arrow-left" href="/integrations/woocommerce-migration">
+    Migrate products, orders, and customers from WooCommerce to FluentCart.
+  </Card>
+</CardGroup>

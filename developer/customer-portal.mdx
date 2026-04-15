@@ -1,0 +1,215 @@
+---
+title: "Extend the Customer Portal Dashboard"
+description: "Add custom tabs to the FluentCart customer portal using addCustomerDashboardEndpoint(). Render content via a PHP callback or an existing WordPress page ID."
+---
+
+FluentCart includes a built-in customer portal that registered customers access through the page containing the `[fluent_cart_customer_profile]` shortcode or the **Customer Profile** Gutenberg block. The portal renders a sidebar navigation with default tabs for the customer's dashboard, purchase history, subscriptions, licenses, downloads, and profile settings. You can extend this with your own tabs — rendered either by a PHP callback or by pulling in the content of an existing WordPress page.
+
+## Default tabs
+
+The following slugs are built into the portal and cannot be reused for custom endpoints:
+
+| Slug | Label |
+|------|-------|
+| `dashboard` | Dashboard |
+| `purchase-history` | Purchase History |
+| `subscriptions` | Subscription Plans |
+| `licenses` | Licenses |
+| `downloads` | Downloads |
+| `profile` | Profile |
+
+<Note>
+  The **Licenses** tab is only shown when the license module is active and FluentCart Pro is enabled. The **Subscriptions** tab is only shown when the current customer has at least one subscription on record.
+</Note>
+
+---
+
+## Adding a custom endpoint
+
+Use `FluentCartGeneralApi::addCustomerDashboardEndpoint()` to register a new tab. The method hooks into two internal WordPress filters — `fluent_cart/global_customer_menu_items` and `fluent_cart/customer_portal/custom_endpoints` — to add the nav item and register the content renderer simultaneously.
+
+### Method signature
+
+```php
+FluentCartGeneralApi::getInstance()->addCustomerDashboardEndpoint(
+    string $slug,
+    array  $args = []
+);
+```
+
+**Parameters**
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `$slug` | string | Yes | URL slug for the endpoint (e.g., `referrals`). Must not be one of the reserved slugs. |
+| `$args['title']` | string | Yes | Tab label shown in the sidebar navigation |
+| `$args['icon_svg']` | string | No | Inline SVG string used as the tab icon |
+| `$args['icon_url']` | string | No | URL to an icon image (alternative to `icon_svg`) |
+| `$args['render_callback']` | callable | Conditional | A PHP callable that outputs the tab content. Required unless `page_id` is provided. |
+| `$args['page_id']` | int | Conditional | WordPress page ID whose content will be rendered in the tab. Required unless `render_callback` is provided. |
+
+You must provide either `render_callback` or `page_id` — the method throws an exception if neither is present.
+
+---
+
+## Implementation guide
+
+<Steps>
+
+  <Step title="Get the API instance">
+
+    Retrieve the `FluentCartGeneralApi` singleton. Call this from a plugin file or your theme's `functions.php`, hooked on `init` or later to ensure FluentCart is loaded.
+
+    ```php
+    add_action('init', function () {
+        $api = \FluentCart\Api\FluentCartGeneralApi::getInstance();
+    });
+    ```
+
+  </Step>
+
+  <Step title="Register a custom endpoint with a render callback">
+
+    Pass a callable to `render_callback`. FluentCart calls it when the customer visits the tab URL. Anything you `echo` inside the callback is rendered in the portal content area.
+
+    ```php
+    add_action('init', function () {
+        \FluentCart\Api\FluentCartGeneralApi::getInstance()
+            ->addCustomerDashboardEndpoint('referrals', [
+                'title'           => 'Referrals',
+                'icon_svg'        => '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 2a8 8 0 1 0 0 16A8 8 0 0 0 10 2Z" fill="currentColor"/></svg>',
+                'render_callback' => function () {
+                    echo '<div class="my-referrals-panel">';
+                    echo '<h2>Your Referrals</h2>';
+                    // Query and render referral data here
+                    echo '</div>';
+                },
+            ]);
+    });
+    ```
+
+    The new tab appears just before the **Profile** tab in the sidebar navigation.
+
+  </Step>
+
+  <Step title="(Alternative) Register an endpoint backed by a WordPress page">
+
+    If you have already built a WordPress page with your content, pass its ID as `page_id`. FluentCart queries the page and renders its content inside the portal.
+
+    ```php
+    add_action('init', function () {
+        \FluentCart\Api\FluentCartGeneralApi::getInstance()
+            ->addCustomerDashboardEndpoint('rewards', [
+                'title'   => 'Rewards',
+                'page_id' => 123, // WordPress page ID
+            ]);
+    });
+    ```
+
+  </Step>
+
+  <Step title="Verify reserved slugs are not in use">
+
+    The following slugs are reserved and will throw an exception if passed to `addCustomerDashboardEndpoint()`:
+
+    `dashboard`, `purchase-history`, `subscriptions`, `licenses`, `downloads`, `profile`
+
+    Choose a slug that does not conflict with these values.
+
+  </Step>
+
+</Steps>
+
+---
+
+## How it works internally
+
+`addCustomerDashboardEndpoint()` attaches two WordPress filters on the spot when called.
+
+### `fluent_cart/global_customer_menu_items`
+
+Adds the new tab to the sidebar navigation array. The method inserts the item immediately before the `profile` entry (or appends it if `profile` is not found).
+
+```php
+add_filter('fluent_cart/global_customer_menu_items', function ($items) use ($slug, $args) {
+    // Inserts the new item just before 'profile'
+    $items[$slug] = [
+        'label'     => $args['title'],
+        'css_class' => 'fct-menu-item-' . $slug,
+        'link'      => \FluentCart\App\Services\URL::getCustomerDashboardUrl($slug),
+        'icon_svg'  => $args['icon_svg'] ?? null,
+        'icon_url'  => $args['icon_url'] ?? null,
+    ];
+
+    return $items;
+});
+```
+
+You can also use this filter directly if you need full control over the navigation array without registering content — for example, to reorder menu items or link to an external URL.
+
+### `fluent_cart/customer_portal/custom_endpoints`
+
+Registers the content source for the slug. The portal checks this filter when the customer navigates to a custom tab URL.
+
+```php
+add_filter('fluent_cart/customer_portal/custom_endpoints', function ($endPoints) use ($slug, $args) {
+    if (isset($args['render_callback'])) {
+        $endPoints[$slug] = [
+            'render_callback' => $args['render_callback'],
+        ];
+    } else if (isset($args['page_id'])) {
+        $endPoints[$slug] = [
+            'page_id' => $args['page_id'],
+        ];
+    }
+
+    return $endPoints;
+});
+```
+
+When a customer visits a custom endpoint URL, the portal resolves the slug, fires this filter to get the endpoints list, then either calls the `render_callback` or runs a `WP_Query` for the given `page_id`.
+
+---
+
+## Complete example
+
+The example below adds a "Referrals" tab that renders a custom component.
+
+```php
+<?php
+/**
+ * Plugin Name: My Store Extensions
+ */
+
+add_action('init', function () {
+    if (!class_exists('\FluentCart\Api\FluentCartGeneralApi')) {
+        return;
+    }
+
+    \FluentCart\Api\FluentCartGeneralApi::getInstance()
+        ->addCustomerDashboardEndpoint('referrals', [
+            'title'    => __('Referrals', 'my-store'),
+            'icon_svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"
+                               viewBox="0 0 20 20" fill="none">
+                             <path d="M15 8a3 3 0 1 0-2.977-2.63l-4.94 2.47a3 3 0 1 0 0 4.319l4.94 2.47a3 3 0 1 0 .895-1.789l-4.94-2.47a3.027 3.027 0 0 0 0-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"
+                                   fill="currentColor"/>
+                           </svg>',
+            'render_callback' => function () {
+                $current_user_id = get_current_user_id();
+                ?>
+                <div class="my-referrals-wrap">
+                    <h2><?php esc_html_e('Your Referrals', 'my-store'); ?></h2>
+                    <p><?php esc_html_e('Share your referral link to earn rewards.', 'my-store'); ?></p>
+                    <?php
+                    // Insert your referral logic here
+                    ?>
+                </div>
+                <?php
+            },
+        ]);
+});
+```
+
+<Warning>
+  Always check that `FluentCartGeneralApi` exists before calling it, as shown above. This prevents fatal errors on sites where FluentCart is temporarily deactivated.
+</Warning>

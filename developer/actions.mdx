@@ -1,0 +1,424 @@
+---
+title: "Action Hooks Reference for FluentCart"
+description: "Complete reference of FluentCart action hooks for orders, payments, subscriptions, and customer events. Add callbacks to extend store behavior."
+---
+
+Action hooks let you run your own code at specific points in the FluentCart lifecycle without modifying the plugin. Every hook documented here is fired using WordPress's `do_action()` function and receives a single array argument containing the relevant model instances and metadata.
+
+<Note>
+All hook callbacks receive a single `$data` array. Destructure the keys you need at the top of your callback to keep your code readable.
+</Note>
+
+## Order & payment hooks
+
+<AccordionGroup>
+
+  <Accordion title="fluent_cart/order_created">
+
+**Fires when:** A new order record is written to the database, immediately after checkout submission.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The newly created order object |
+| `customer` | model | The customer who placed the order |
+| `transaction` | model | The initial transaction record |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_created', function ( $data ) {
+    $order    = $data['order'];
+    $customer = $data['customer'];
+
+    // Example: push new order to an external warehouse system
+    my_plugin_send_to_warehouse( [
+        'order_id'       => $order->id,
+        'customer_email' => $customer->email,
+    ] );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/order_paid">
+
+**Fires when:** Payment for an order is confirmed as succeeded. This hook always fires as part of the "Confirm Payment Succeeded" group, before any status-change hooks.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The paid order object |
+| `customer` | model | The customer associated with the order |
+| `transaction` | model | The successful transaction record |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_paid', function ( $data ) {
+    $order       = $data['order'];
+    $customer    = $data['customer'];
+    $transaction = $data['transaction'];
+
+    // Example: grant access to a digital product
+    my_plugin_grant_access( $customer->user_id, $order->id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/order_paid_done">
+
+**Fires when:** All post-payment processing is complete, including asynchronous scheduled tasks. Use this hook when you need to act after the payment pipeline has fully finished.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The fully processed order |
+| `transaction` | model | The successful transaction |
+| `customer` | model | The customer associated with the order |
+| `subscription` | model\|null | Present when the order type is `subscription` or `renewal` |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_paid_done', function ( $data ) {
+    $order = $data['order'];
+
+    my_plugin_sync_order( $order->id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/order_status_updated">
+
+**Fires when:** An order's status changes. This hook fires both when a payment is confirmed and when a digital product order transitions automatically to completed. It may fire more than once per payment event if multiple status transitions occur.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The order after the status change |
+| `old_status` | string | The previous order status |
+| `new_status` | string | The new order status |
+| `manage_stock` | bool | Whether stock was adjusted during this transition |
+| `activity` | array | Activity log entry recorded for this transition |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_status_updated', function ( $data ) {
+    $order      = $data['order'];
+    $old_status = $data['old_status'];
+    $new_status = $data['new_status'];
+
+    if ( $new_status === 'completed' ) {
+        my_plugin_send_completion_email( $order );
+    }
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/order_updated">
+
+**Fires when:** An admin updates an existing order from the FluentCart order detail screen.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The order after the update |
+| `old_order` | model | A snapshot of the order before the update |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_updated', function ( $data ) {
+    $order     = $data['order'];
+    $old_order = $data['old_order'];
+
+    if ( $order->billing_address !== $old_order->billing_address ) {
+        my_plugin_sync_billing_address( $order );
+    }
+}, 10, 1 );
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Subscription hooks
+
+<AccordionGroup>
+
+  <Accordion title="fluent_cart/subscription_activated">
+
+**Fires when:** A subscription's first payment is confirmed and the subscription transitions to `active` or `trialing` status. Fires during the "ConfirmPayment First time" flow for Stripe and PayPal.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `subscription` | model | The activated subscription |
+| `order` | model | The parent order |
+| `customer` | model | The subscribing customer |
+| `meta` | array | Additional metadata attached to the activation event |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/subscription_activated', function ( $data ) {
+    $subscription = $data['subscription'];
+    $customer     = $data['customer'];
+
+    my_plugin_add_member_role( $customer->user_id, $subscription->plan_id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/subscription_renewed">
+
+**Fires when:** A subscription renews successfully (manual renewal or IPN renewal from Stripe or PayPal). Always fires as part of the "Subscription Synced" group.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `subscription` | model | The renewed subscription |
+| `order` | model | The renewal order created for this billing cycle |
+| `main_order` | model | The original parent order |
+| `customer` | model | The customer |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/subscription_renewed', function ( $data ) {
+    $renewal_order = $data['order'];
+    $customer      = $data['customer'];
+
+    my_plugin_extend_access( $customer->user_id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/subscription_eot">
+
+**Fires when:** A subscription reaches its end of term — that is, `$billTimes > 0` and the number of completed billing cycles (`$billsCount`) is greater than or equal to `$billTimes`. Fires as the first step of the "Subscription Synced" group.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `subscription` | model | The subscription that has reached EOT |
+| `order` | model | The associated order |
+| `customer` | model | The customer |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/subscription_eot', function ( $data ) {
+    $subscription = $data['subscription'];
+    $customer     = $data['customer'];
+
+    my_plugin_remove_member_role( $customer->user_id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/payments/subscription_status_changed">
+
+**Fires when:** A subscription's status changes to any value. Always fires as the second step in the "Subscription Synced" group, after `fluent_cart/subscription_eot` (when applicable).
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `subscription` | model | The subscription after the status change |
+| `order` | model | The associated order |
+| `customer` | model | The customer |
+| `old_status` | string | The previous subscription status |
+| `new_status` | string | The new subscription status |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/payments/subscription_status_changed', function ( $data ) {
+    $subscription = $data['subscription'];
+    $old_status   = $data['old_status'];
+    $new_status   = $data['new_status'];
+
+    my_plugin_log_status_change( $subscription->id, $old_status, $new_status );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="Status-specific subscription hooks">
+
+**Fires when:** A subscription transitions to a specific status. Six discrete hooks fire depending on the new status value. Each receives the same argument shape as `fluent_cart/payments/subscription_status_changed`.
+
+| Hook | Fires when subscription becomes |
+|------|---------------------------------|
+| `fluent_cart/payments/subscription_cancelled` | `cancelled` |
+| `fluent_cart/payments/subscription_active` | `active` |
+| `fluent_cart/payments/subscription_paused` | `paused` |
+| `fluent_cart/payments/subscription_expired` | `expired` |
+| `fluent_cart/payments/subscription_failing` | `failing` |
+| `fluent_cart/payments/subscription_expiring` | `expiring` |
+| `fluent_cart/payments/subscription_completed` | `completed` |
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `subscription` | model | The subscription after the status change |
+| `order` | model | The associated order |
+| `customer` | model | The customer |
+| `old_status` | string | The previous status |
+| `new_status` | string | The new status (matches the hook suffix) |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/payments/subscription_cancelled', function ( $data ) {
+    $customer = $data['customer'];
+
+    // Remove membership access when a subscription is cancelled via IPN
+    my_plugin_remove_member_role( $customer->user_id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/subscription_canceled">
+
+**Fires when:** A subscription is manually cancelled from the FluentCart admin or from the customer portal — but only when `$fire_hooks === 'yes'` and the subscription is not already in `completed` status. Also fires when a subscription is cancelled as part of a refund.
+
+<Note>
+`fluent_cart/subscription_canceled` (manual cancellation) and `fluent_cart/payments/subscription_cancelled` (IPN/status-change cancellation) are two separate hooks. Both may fire depending on the cancellation path.
+</Note>
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `subscription` | model | The cancelled subscription |
+| `order` | model | The associated order |
+| `customer` | model | The customer |
+| `reason` | string | The cancellation reason text |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/subscription_canceled', function ( $data ) {
+    $subscription = $data['subscription'];
+    $reason       = $data['reason'];
+
+    my_plugin_log_cancellation( $subscription->id, $reason );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+</AccordionGroup>
+
+## Refund hooks
+
+<AccordionGroup>
+
+  <Accordion title="fluent_cart/order_refunded">
+
+**Fires when:** Any refund is issued — full or partial. Always fires as the first refund hook, before the type-specific hooks below.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The order that was refunded |
+| `transaction` | model | The refund transaction record |
+| `customer` | model | The customer |
+| `manage_stock` | bool | Whether stock was restocked |
+| `refunded_item_ids` | array | IDs of the specific line items refunded |
+| `refunded_amount` | float | The refunded amount |
+| `type` | string | The refund type |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_refunded', function ( $data ) {
+    $order           = $data['order'];
+    $refunded_amount = $data['refunded_amount'];
+
+    my_plugin_notify_accounting( $order->id, $refunded_amount );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/order_fully_refunded">
+
+**Fires when:** The refund covers the full order amount. Fires after `fluent_cart/order_refunded`.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The fully refunded order |
+| `refunded_items` | array | All refunded line items |
+| `refunded_amount` | float | The total refunded amount |
+| `manage_stock` | bool | Whether stock was restocked |
+| `transaction` | model | The refund transaction |
+| `customer` | model | The customer |
+| `type` | string | The refund type |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_fully_refunded', function ( $data ) {
+    $order    = $data['order'];
+    $customer = $data['customer'];
+
+    my_plugin_revoke_access( $customer->user_id, $order->id );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+  <Accordion title="fluent_cart/order_partially_refunded">
+
+**Fires when:** The refund covers only part of the order total. Fires after `fluent_cart/order_refunded`.
+
+**Arguments passed to `$data`:**
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `order` | model | The partially refunded order |
+| `refunded_items` | array | The refunded line items |
+| `refunded_amount` | float | The partial amount refunded |
+| `manage_stock` | bool | Whether stock was restocked |
+| `transaction` | model | The refund transaction |
+| `customer` | model | The customer |
+| `type` | string | The refund type |
+
+**Usage example:**
+
+```php
+add_action( 'fluent_cart/order_partially_refunded', function ( $data ) {
+    $order           = $data['order'];
+    $refunded_amount = $data['refunded_amount'];
+
+    my_plugin_record_partial_refund( $order->id, $refunded_amount );
+}, 10, 1 );
+```
+
+  </Accordion>
+
+</AccordionGroup>

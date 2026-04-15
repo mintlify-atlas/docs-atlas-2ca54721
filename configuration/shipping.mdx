@@ -1,0 +1,95 @@
+---
+title: "Set Up Shipping Zones and Methods in FluentCart"
+description: "Configure zone-based shipping in FluentCart: create zones, add flat rate or free shipping methods, set class rates, and charge accurate delivery fees."
+---
+
+FluentCart uses a zone-based shipping model. Each shipping zone covers one or more countries (or the whole world), and each zone can have one or more shipping methods attached to it. When a customer enters their address at checkout, FluentCart matches that address to the appropriate zone and presents only the methods available for that zone.
+
+## How zone-based shipping works
+
+When a cart contains at least one physical product, FluentCart evaluates the customer's shipping country and state against your configured zones. The first matching zone's methods are offered. If no zone matches the customer's address, no shipping options are shown and the shipping charge is set to zero.
+
+<Note>
+Shipping only applies to physical products. Digital products are excluded from shipping charge calculations automatically.
+</Note>
+
+## Setting up shipping
+
+<Steps>
+  <Step title="Open the shipping settings">
+    In your WordPress dashboard, go to **FluentCart > Settings > Shipping**.
+  </Step>
+  <Step title="Create a shipping zone">
+    Click **Add Shipping Zone**. Give the zone a name (e.g., "United States") and select the country or region it covers. Set the region to **Whole World** to create a catch-all zone that matches any address.
+  </Step>
+  <Step title="Add a shipping method to the zone">
+    Inside the zone, click **Add Shipping Method**. Choose a method type — Flat Rate, Free Shipping, or Local Pickup — and configure the options for that method.
+  </Step>
+  <Step title="Set the rate and save">
+    Enter the amount and choose how the rate is calculated (per order, per item, or as a percentage). Save the method. The method becomes active immediately if **Enable Shipping Method** is toggled on.
+  </Step>
+  <Step title="Optionally create shipping classes">
+    Go to **FluentCart > Settings > Shipping > Shipping Classes** to create classes for product groups that need different rate handling (for example, oversized items). Assign a shipping class to a product in the product editor.
+  </Step>
+</Steps>
+
+## Shipping zones
+
+A zone is defined by:
+
+| Field | Description |
+|---|---|
+| **Name** | A label for the zone (for admin reference only). |
+| **Region** | A single country code, or `all` to match any country. |
+
+Zones can also be scoped to specific states or provinces within a country. When you add a shipping method to a zone, you can restrict it to one or more states.
+
+## Shipping methods
+
+FluentCart provides three built-in method types.
+
+<AccordionGroup>
+  <Accordion title="Flat Rate">
+    Charges a fixed amount based on how the rate is configured. You can choose one of three rate modes:
+
+    - **Per Order** — a single charge applied once to the whole order.
+    - **Per Item** — the amount is multiplied by the number of physical items in the cart.
+    - **Percentage** — the amount is treated as a percentage of the cart total.
+
+    When shipping classes are in use, the **Class Aggregation** setting controls how class costs are combined:
+
+    - **Combined Cost** (`sum_all`) — adds the cost of every shipping class together.
+    - **Highest Cost** (`highest_class`) — uses only the most expensive shipping class cost.
+  </Accordion>
+  <Accordion title="Free Shipping">
+    No charge is applied to the order. The amount and rate configuration fields are not used for this method type. Use this method to offer complimentary delivery for a specific zone or as a promotional option.
+  </Accordion>
+  <Accordion title="Local Pickup">
+    Lets customers choose to collect their order in person. Configure an amount if you charge a handling fee, or set it to zero for a no-cost pickup option. Rate configuration works the same as Flat Rate.
+  </Accordion>
+</AccordionGroup>
+
+Each method also has a **Title** field (shown to the customer at checkout) and an optional **Description** field, as well as an enabled/disabled toggle.
+
+## Shipping classes
+
+Shipping classes let you apply different costs to specific products within the same zone and method. A class has:
+
+| Field | Description |
+|---|---|
+| **Name** | A label for the class. |
+| **Cost** | The additional amount charged for products in this class. |
+| **Type** | Either a fixed amount or a percentage of the item price. |
+| **Per Item** | When enabled, the cost is multiplied by the item quantity. |
+
+Assign a shipping class to a product in the product editor. When the cart contains products with shipping classes, FluentCart computes each item's class cost and combines them according to the **Class Aggregation** setting on the method.
+
+## Shipping at checkout
+
+When a customer updates their shipping country or state in the checkout form, FluentCart automatically recalculates the available shipping methods and the applicable charge. The customer's previously selected method is preserved if it is still available in the new zone; otherwise the first available method is selected.
+
+For manually created orders, you can select a shipping method directly in the order editor. The charge for that method is calculated against the items in the order.
+
+<Tip>
+Create a "Whole World" zone as a fallback and add a Flat Rate or Free Shipping method to it. This ensures every customer sees at least one shipping option, even if they are not in a more specific zone.
+</Tip>

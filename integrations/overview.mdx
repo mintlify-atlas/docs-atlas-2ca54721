@@ -1,0 +1,107 @@
+---
+title: "Integrations and Modules in FluentCart"
+description: "Connect FluentCart to third-party tools and enable built-in modules like stock management, wishlists, and Turnstile spam protection."
+---
+
+FluentCart extends its core functionality in two ways: built-in modules that you toggle on or off inside **Settings > Modules**, and third-party integrations that connect your store to external services. Modules ship with the plugin and add features like subscriptions or tax calculation. Integrations connect order events to external platforms like FluentCRM or Mailchimp.
+
+## Built-in modules
+
+Each module can be independently enabled or disabled from **FluentCart > Settings > Modules**. Activating or deactivating a module fires the `fluent_cart/module/activated/{key}` and `fluent_cart/module/deactivated/{key}` WordPress actions, which lets other code react to the change.
+
+<CardGroup cols={2}>
+  <Card title="Subscriptions" icon="rotate">
+    Sell recurring products with configurable billing intervals. Handles renewal payments, trial periods, and subscription lifecycle events.
+  </Card>
+  <Card title="Tax" icon="percent">
+    Calculate and apply tax rates to orders. Configure rules per region or product type from the Tax settings.
+  </Card>
+  <Card title="Stock Management" icon="box">
+    Track inventory levels per product variation. Automatically marks variations out-of-stock when quantities reach zero.
+  </Card>
+  <Card title="Wishlist" icon="heart">
+    Lets customers save products to a wishlist from any product page without adding to cart.
+  </Card>
+  <Card title="Turnstile" icon="shield">
+    Adds Cloudflare Turnstile verification to checkout to block automated spam orders.
+  </Card>
+  <Card title="WooCommerce Migrator" icon="right-left">
+    Imports products, customers, and orders from an existing WooCommerce installation. See [Migrate from WooCommerce](/integrations/woocommerce-migration).
+  </Card>
+  <Card title="Shipping" icon="truck">
+    Define shipping zones, classes, and rates. Calculates shipping cost at checkout based on customer address.
+  </Card>
+  <Card title="Templating" icon="layout-template">
+    Enables theme-level templates for product pages and category pages, with support for Bricks Builder and block-based themes.
+  </Card>
+  <Card title="Coupon" icon="tag">
+    Create discount codes with fixed or percentage amounts, usage limits, and conditional rules.
+  </Card>
+  <Card title="Reporting" icon="chart-bar">
+    Adds sales reports and revenue dashboards to the FluentCart admin area.
+  </Card>
+</CardGroup>
+
+## Third-party integrations
+
+The **FluentCart > Integrations** screen lists all available integrations. Each integration has a global configuration page where you supply API credentials. Once configured, you create one or more feeds that define what happens when a specific order event fires.
+
+<AccordionGroup>
+  <Accordion title="Fluent ecosystem plugins">
+    FluentCart integrates directly with several plugins from the Fluent family. You can install any of them from the Integrations screen without leaving the WordPress admin.
+
+    | Plugin | What it does with FluentCart |
+    |---|---|
+    | **FluentCRM** | Creates or updates CRM contacts on order events. Lets you add or remove tags and lists, send double opt-in emails, and write notes to the contact profile. On refund or subscription expiry, selected tags and lists can be automatically removed. |
+    | **FluentSMTP** | Routes all FluentCart transactional emails through your chosen SMTP provider, improving deliverability. |
+    | **FluentCommunity** | Connect store purchases to community access, memberships, or online courses. |
+    | **FluentAuth** | Adds custom login and signup forms with enhanced security to complement your store's authentication flow. |
+    | **Fluent Forms** | Build advanced forms and surveys and connect them to order data. |
+    | **FluentSupport** | Manage customer support tickets from the WordPress dashboard with order context. |
+
+    <Note>
+      FluentCRM also pre-fills checkout name and email fields when a known CRM contact visits your checkout page, reducing friction for returning customers.
+    </Note>
+  </Accordion>
+
+  <Accordion title="MailChimp">
+    The MailChimp integration is available via the integrations module. Connect your MailChimp account to subscribe customers to audiences and trigger automations based on order activity.
+  </Accordion>
+
+  <Accordion title="Premium integrations">
+    The following integrations require FluentCart Pro.
+
+    **Webhook** — Send order event data to any external URL as a JSON payload. Use this to connect FluentCart to Zapier, Make, or any custom endpoint.
+
+    **WP User Create/Update** — Create or update a WordPress user account with a custom role when an order event fires. Useful for gating content behind a purchase.
+  </Accordion>
+
+  <Accordion title="Storage drivers for downloadable files">
+    FluentCart stores downloadable product files using a configurable storage driver. The available drivers are:
+
+    - **Local** — Files are stored in the WordPress uploads directory under `uploads/fluent-cart/`. This is the default.
+    - **Amazon S3** — Files are stored in an S3 bucket. Configure your AWS credentials, bucket name, and region in the storage driver settings.
+
+    Each driver has its own settings page accessible from the product download configuration. The driver setting controls where new files are uploaded and where download links resolve to.
+  </Accordion>
+
+  <Accordion title="Elementor Blocks addon">
+    The **Elementor Blocks** addon adds FluentCart product elements to Elementor's widget panel, including product gallery, add-to-cart, price range, and stock elements. The addon requires Elementor v3.34 or higher.
+
+    Install it from **FluentCart > Settings > Modules** under the Addons section. The addon is downloaded from the FluentCart CDN and activated automatically.
+  </Accordion>
+</AccordionGroup>
+
+## How the integration feed system works
+
+Each configured third-party integration supports one or more feeds. A feed defines:
+
+- Which order event triggers it (for example, order paid or subscription renewed)
+- What action to take (for example, add a CRM tag or send a webhook)
+- Whether the action runs immediately or in the background
+
+Feeds are stored as order integration metadata and evaluated each time a matching order event fires. You can enable or disable individual feeds without deleting them.
+
+<Info>
+  Feeds scoped to **global** apply to all orders. Some integrations also support per-product feeds, which only run when a specific product is part of the order.
+</Info>

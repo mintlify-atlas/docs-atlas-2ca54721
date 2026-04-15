@@ -1,0 +1,111 @@
+---
+title: "FluentCart REST API Overview"
+description: "FluentCart's REST API provides programmatic access to products, orders, customers, and settings with WordPress nonce or cookie authentication."
+---
+
+FluentCart exposes a REST API that lets you manage store data programmatically. All endpoints are designed for admin-side operations and require an authenticated WordPress session. The API is built on the WPFluent framework's router and does not expose a public-facing REST namespace under `/wp-json/`.
+
+## Base URL
+
+Every request is prefixed with your site URL and the `fluentcart-api` query variable:
+
+```
+{site_url}/?fluentcart-api/{resource}
+```
+
+**Example:**
+
+```
+https://example.com/?fluentcart-api/products
+https://example.com/?fluentcart-api/orders/42
+```
+
+## Authentication
+
+The API uses WordPress cookie authentication combined with a per-request nonce. You must be logged in as a WordPress user with the appropriate FluentCart role permissions before making requests.
+
+<Info>
+There is no standalone API key system. All requests must carry a valid WordPress authentication cookie and a nonce. For browser-based admin requests this is handled automatically. For scripted requests, first obtain a nonce via WordPress's `wp_create_nonce()` and include it as an `X-WP-Nonce` header or `_nonce` query parameter, depending on your integration.
+</Info>
+
+<Warning>
+This API is intended for WordPress admin users. Exposing these endpoints publicly or from unauthenticated contexts will result in permission errors.
+</Warning>
+
+## Permissions model
+
+Each route declares one or more permission strings in its `meta` configuration. When a request arrives, the policy class checks whether the current WordPress user holds the required permission. The following permission strings are used across the API:
+
+<AccordionGroup>
+  <Accordion title="Product permissions">
+    | Permission | Description |
+    |---|---|
+    | `products/view` | List and read products and variants |
+    | `products/create` | Create new products and variants |
+    | `products/edit` | Update products, pricing, inventory, and variants |
+    | `products/delete` | Delete products and variants |
+  </Accordion>
+  <Accordion title="Order permissions">
+    | Permission | Description |
+    |---|---|
+    | `orders/view` | List and read orders and transactions |
+    | `orders/create` | Create new orders |
+    | `orders/manage` | Update orders, mark as paid, change customer, update addresses |
+    | `orders/manage_statuses` | Update order and payment statuses |
+    | `orders/can_refund` | Issue refunds |
+    | `orders/delete` | Delete orders |
+  </Accordion>
+  <Accordion title="Customer permissions">
+    | Permission | Description |
+    |---|---|
+    | `customers/view` | List and read customers, orders, and addresses |
+    | `customers/manage` | Create and update customers and addresses |
+    | `customers/delete` | Remove customer addresses |
+  </Accordion>
+</AccordionGroup>
+
+## Response format
+
+All successful responses return a JSON object. The shape varies by endpoint but always uses an HTTP `200` status code for success.
+
+```json
+{
+  "message": "Product has been created successfully",
+  "data": { ... }
+}
+```
+
+## Error format
+
+Errors follow the standard WordPress `WP_Error` JSON structure:
+
+```json
+{
+  "code": "rest_forbidden",
+  "message": "You do not have permission to perform this action.",
+  "data": { "status": 403 }
+}
+```
+
+Common HTTP error codes:
+
+| Code | Meaning |
+|---|---|
+| `400` | Bad request — missing or invalid parameters |
+| `403` | Forbidden — insufficient permissions |
+| `404` | Not found — resource does not exist |
+| `423` | Locked — action cannot be performed in the current state |
+
+## Available resource groups
+
+<CardGroup cols={2}>
+  <Card title="Products" icon="box" href="/api/products">
+    List, create, update, delete, and manage inventory for products and their variations.
+  </Card>
+  <Card title="Orders" icon="receipt" href="/api/orders">
+    Create and manage orders, update statuses, issue refunds, and handle transactions.
+  </Card>
+  <Card title="Customers" icon="users" href="/api/customers">
+    List, create, and update customers and their saved addresses.
+  </Card>
+</CardGroup>

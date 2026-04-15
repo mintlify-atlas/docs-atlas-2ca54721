@@ -1,0 +1,225 @@
+---
+title: "Manage Products in FluentCart"
+description: "Learn how to create, configure, and organize products in FluentCart, including simple, variable, bundle, and downloadable product types."
+---
+
+Products are the core of your FluentCart store. Each product is a WordPress custom post type and carries a product detail record, one or more variations, optional downloadable files, and taxonomy terms (categories and tags). You can manage all products from **FluentCart → Products** in the WordPress admin.
+
+## Product types
+
+FluentCart supports several distinct product structures, controlled by the variation type and fulfillment type stored on the product detail record.
+
+<Tabs>
+  <Tab title="Simple">
+    A simple product has a single variation. There are no attribute groups or configurable options — the buyer adds the product directly to cart.
+
+    - **Variation type:** `simple`
+    - **Fulfillment type:** `physical` or `digital`
+    - **Payment type:** `onetime`
+
+    Use simple products for anything sold as a single, unchanging item.
+  </Tab>
+  <Tab title="Variable">
+    A variable product exposes multiple purchasable variants (e.g. size, color, license tier). Each variant has its own price, SKU, and stock settings.
+
+    - **Variation type:** `simple_variation` or `advance_variation`
+    - Variants are defined through attribute groups and attribute terms
+    - Each variant appears as a row in the pricing table
+
+    Use variable products whenever buyers must choose between distinct options before purchasing.
+  </Tab>
+  <Tab title="Bundle">
+    A bundle product groups existing product variations together and sells them as a single unit. The bundle variation stores a `bundle_child_ids` list pointing to the constituent variations.
+
+    - The `is_bundle_product` flag on the product detail `other_info` is set to `yes`
+    - Bundle products cannot contain other bundle products as children
+    - Stock availability checks cascade to each child variation when stock management is enabled
+
+    Use bundle products to offer curated sets or kits.
+  </Tab>
+  <Tab title="Downloadable">
+    A downloadable product delivers one or more files to the customer after a successful payment. Download links are generated per order and scoped to the purchasing customer.
+
+    - **Fulfillment type:** `digital`
+    - Files are attached via the **Downloadable Files** section on the product editor
+    - Each file can be restricted to specific variations using `product_variation_id`
+    - Supported file types include images, PDFs, documents, ZIP archives, CSV, and JSON
+
+    Download access is granted only for orders with a completed or processing status.
+  </Tab>
+  <Tab title="Service">
+    A service product represents work or access that does not involve a physical shipment. It behaves like a simple or variable product with `fulfillment_type` set to `digital` and no downloadable files attached.
+
+    Shipping status is not tracked for service products.
+  </Tab>
+</Tabs>
+
+## Creating a product
+
+<Steps>
+  <Step title="Open the product creation screen">
+    Go to **FluentCart → Products** and click **Add New** in the top-right corner.
+  </Step>
+  <Step title="Set the product title and status">
+    Enter the product title (up to 200 characters). Choose a status from the **Status** dropdown:
+
+    | Status | Description |
+    |--------|-------------|
+    | `publish` | Visible on the storefront |
+    | `draft` | Saved but not publicly visible |
+    | `private` | Accessible only to logged-in users with permission |
+    | `future` | Scheduled to publish at a future date |
+  </Step>
+  <Step title="Choose the fulfillment type">
+    Select **Physical** or **Digital**. This controls whether a shipping status is tracked for orders containing this product.
+  </Step>
+  <Step title="Fill in product fields">
+    Complete the core product fields described in the section below.
+  </Step>
+  <Step title="Add variations (if needed)">
+    For variable products, configure attribute groups and terms, then set prices in the variant pricing table.
+  </Step>
+  <Step title="Assign categories and tags">
+    Use the taxonomy panels to assign the product to one or more **product-categories** and **product-tags**.
+  </Step>
+  <Step title="Publish or save">
+    Click **Publish** to make the product live, or **Save Draft** to keep it hidden.
+  </Step>
+</Steps>
+
+## Product fields
+
+### Core fields
+
+| Field | Description |
+|-------|-------------|
+| **Title** (`post_title`) | The product name shown in the store and admin. Required, max 200 characters. |
+| **Description** (`post_content`) | Long-form product description. Supports a block editor or classic editor mode, controlled per-product via `other_info.active_editor`. |
+| **Short description** (`post_excerpt`) | A brief summary displayed in product listings and cart. |
+| **Status** (`post_status`) | `publish`, `draft`, `private`, or `future`. |
+| **Featured image** | The primary product image. Stored as a WordPress featured image (`_thumbnail_id`). |
+| **Gallery images** | Additional images stored in post meta under `fluent-products-gallery-image`. |
+
+### Pricing fields (per variation)
+
+| Field | Description |
+|-------|-------------|
+| **Regular price** (`unit_price` / `item_price`) | The standard selling price for this variation. |
+| **Sale price** | An optional discounted price. When set, the regular price is shown as strikethrough. |
+| **Payment type** | `onetime` for one-time purchases or `subscription` for recurring billing. |
+
+### Inventory fields (per variation)
+
+<AccordionGroup>
+  <Accordion title="Stock management">
+    Enable **Manage Stock** on a product to track inventory levels. When enabled:
+
+    - **Total stock** — the absolute quantity on hand
+    - **Available** — quantity currently available for purchase (total minus on-hold and committed)
+    - **Stock status** — automatically set to `in-stock` when available > 0, or `out-of-stock` otherwise
+
+    When stock management is disabled, the product is always treated as in stock.
+
+    For bundle products, stock availability also checks each child variation. If any managed child variation has zero available stock, the bundle is considered out of stock.
+  </Accordion>
+  <Accordion title="SKU">
+    Each variation can have a unique SKU. FluentCart can suggest a SKU based on the product title and variant title, auto-generating a slug-style string from significant words and appending a numeric suffix to ensure uniqueness.
+
+    SKUs must be unique across all variations in the store.
+  </Accordion>
+  <Accordion title="Tax class">
+    Assign a **Tax Class** to a product via the tax class panel. The tax class controls which tax rates apply at checkout. To remove a tax class assignment, use the **Remove Tax Class** option.
+
+    Tax class is stored in `product_detail.other_info.tax_class`.
+  </Accordion>
+  <Accordion title="Shipping class">
+    Assign a **Shipping Class** to control how shipping charges are calculated for this product. Shipping classes are used alongside shipping zones and methods to determine per-item shipping costs.
+
+    Shipping class is stored in `product_detail.other_info.shipping_class`.
+  </Accordion>
+</AccordionGroup>
+
+## Product variations
+
+Variations are the purchasable units of a product. Every product — including simple products — has at least one variation record.
+
+### Simple products
+
+A simple product has exactly one variation. The variation title defaults to the product title, and no attribute selection is required at checkout.
+
+### Variable products
+
+For variable products, you define **attribute groups** (e.g. "Size") and **attribute terms** (e.g. "Small", "Medium", "Large"). FluentCart then generates a variant for each combination.
+
+Each variant has its own:
+- Price (regular and sale)
+- SKU
+- Stock settings (total stock, available, stock status)
+- Payment type (`onetime` or `subscription`)
+- Fulfillment type
+- Optional variant image (via the media panel)
+- Optional pricing table description
+
+### Variant pricing table
+
+Each variation includes a `description` field in the pricing table, which can be used to display feature lists or additional pricing details to buyers.
+
+To update the pricing table description for a variant, use the variant detail editor. The description supports newline-preserved text.
+
+## Bundle products
+
+To configure a bundle:
+
+1. Open the product editor for a product with `is_bundle_product` set to `yes`.
+2. In the **Bundle** section, select the child variations to include using the variation search.
+3. Save the bundle configuration.
+
+<Warning>
+A bundle product cannot be added as a child of another bundle product.
+</Warning>
+
+The `bundle_child_ids` array is stored in each bundle variation's `other_info`.
+
+## Downloadable files
+
+For digital products, attach files in the **Downloadable Files** section:
+
+- Upload or link to files from the WordPress media library
+- Optionally restrict a file to specific variations using the variation selector
+- Each file receives a unique `download_identifier` UUID used to generate secure download URLs
+
+Supported file categories: photos (JPEG, PNG, GIF, WebP), CSV, PDF/Word documents, ZIP archives, and JSON files.
+
+<Note>
+Download links are generated dynamically and scoped to the specific order. Customers can only access downloads for orders with a `completed` or `processing` status.
+</Note>
+
+## Product taxonomy
+
+Assign products to **categories** (`product-categories`) and **tags** (`product-tags`) using the taxonomy panels. Both are standard WordPress taxonomies.
+
+- Categories support parent–child hierarchies
+- Multiple terms from any taxonomy can be assigned to a single product
+- Taxonomy terms are used for storefront filtering, related product queries, and coupon eligibility rules
+
+To add new terms directly from the product editor, type the term name in the taxonomy field. Multiple terms can be added at once by separating names with commas.
+
+## Duplicating a product
+
+Use the **Duplicate** action on any product to create a draft copy. You can choose which data to carry over:
+
+| Option | What it copies |
+|--------|----------------|
+| **Import stock management** | Copies stock totals and available quantities to the new product |
+| **Import license settings** | Copies license configuration metadata |
+| **Import downloadable files** | Copies attached downloadable file records |
+
+The duplicated product is always saved as a `draft`. Taxonomy terms, featured image, and post meta are always copied.
+
+## Bulk actions
+
+Select one or more products in the product list to apply bulk actions. Available actions include status changes and deletion. Bulk updates process a maximum of 10 products per request.
+
+<Tip>
+Use the bulk edit spreadsheet to update prices, SKUs, and stock quantities across multiple products at once without opening each product individually.
+</Tip>

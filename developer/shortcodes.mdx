@@ -1,0 +1,435 @@
+---
+title: "Shortcodes and Gutenberg Blocks"
+description: "Reference for all FluentCart shortcodes and Gutenberg blocks: shop listing, cart, checkout, product cards, pricing tables, mini-cart, and customer portal."
+---
+
+FluentCart provides a full set of WordPress shortcodes and Gutenberg blocks that you can drop onto any page or post to render storefront components. Shortcodes work in any WordPress theme using the classic editor, page builders, or the block editor's Shortcode block. The native Gutenberg blocks are available in the block editor under two block categories: **FluentCart** and **FluentCart Buttons**.
+
+<Tabs>
+  <Tab title="Shortcodes">
+
+## Storefront shortcodes
+
+### Shop app
+
+Renders the full product listing page with optional filtering, sorting, and pagination.
+
+**Tag:** `[fluent_cart_products]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `per_page` | `10` | Products per page. Alias: `limit` |
+| `view_mode` | `grid` | `grid` or `list` |
+| `columns` | — | Number of product columns (alias for `product_box_grid_size`) |
+| `ids` | — | Comma-separated list of product IDs to include |
+| `exclude_ids` | — | Comma-separated list of product IDs to exclude |
+| `category` | — | Filter by category slug (comma-separated) |
+| `category_id` | — | Filter by category ID (comma-separated) |
+| `tag` | — | Filter by tag slug (comma-separated) |
+| `tag_id` | — | Filter by tag ID (comma-separated) |
+| `fulfillment_type` | — | Filter by `physical`, `digital`, `service`, or `mixed` |
+| `on_sale` | — | `yes` to show only on-sale products |
+| `sort_by` | — | Sort key: `date-newest`, `date-oldest`, `name-asc`, `name-desc`, `price-low`, `price-high` |
+| `orderby` | — | WooCommerce-style alias: `date`, `title`, `price`, `id` |
+| `order` | `DESC` | `ASC` or `DESC` (used with `orderby`) |
+| `paginator` | `scroll` | `scroll` (infinite) or `numbers` (paginated) |
+| `show_cat_filter` | `no` | `yes` to show the category filter bar |
+| `price_format` | `starts_from` | How to display prices |
+| `with_cart` | `no` | Show cart icon on product cards |
+
+```
+[fluent_cart_products per_page="12" columns="3" category="software" sort_by="price-low"]
+```
+
+---
+
+### Cart
+
+Renders the full shopping cart with item list, totals, and coupon field.
+
+**Tag:** `[fluent_cart_cart]`
+
+No attributes. Place this shortcode on your designated cart page.
+
+```
+[fluent_cart_cart]
+```
+
+---
+
+### Checkout
+
+Renders the checkout form. Redirects to cart when the cart is empty.
+
+**Tag:** `[fluent_cart_checkout]`
+
+No attributes. Place this shortcode on your designated checkout page.
+
+```
+[fluent_cart_checkout]
+```
+
+---
+
+### Mini cart
+
+Renders a compact cart icon button that opens a slide-out cart drawer.
+
+**Tag:** `[fluent_cart_mini_cart]`
+
+```
+[fluent_cart_mini_cart]
+```
+
+---
+
+### Customer profile (portal)
+
+Renders the full customer portal dashboard. Unauthenticated visitors see a login prompt. When FluentAuth is active, the integrated login form is shown automatically.
+
+**Tag:** `[fluent_cart_customer_profile]`
+
+| Attribute | Description |
+|-----------|-------------|
+| `colors` | Comma-separated CSS variable overrides (e.g., `--fct-primary: #0055cc`) |
+
+```
+[fluent_cart_customer_profile]
+```
+
+---
+
+### Customer dashboard button
+
+Renders a button that links to the customer portal dashboard.
+
+**Tag:** `[fluent_cart_customer_dashboard_button]`
+
+```
+[fluent_cart_customer_dashboard_button]
+```
+
+---
+
+## Product shortcodes
+
+### Pricing table
+
+Renders a pricing table for one or more product variations. Commonly used on sales or landing pages.
+
+**Tag:** `[fluent_cart_pricing_table]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `variant_ids` | — | Comma-separated variation IDs to display |
+| `show_checkout_button` | `1` | Show the checkout button |
+| `show_cart_button` | `1` | Show the add-to-cart button |
+| `group_by` | `repeat_interval` | How to group plans |
+| `active_tab` | `0` | Default active tab index |
+| `active_variant` | — | Pre-selected variant as `key=value` pairs |
+| `badge` | — | Badge text to display on a highlighted plan |
+| `product_per_row` | — | Number of plans per row |
+| `icon_visibility` | `1` | Show or hide plan icons |
+
+```
+[fluent_cart_pricing_table variant_ids="12,15,18" badge="Most Popular" group_by="repeat_interval"]
+```
+
+---
+
+### Product card
+
+Renders a single product card with image, title, price, and add-to-cart button.
+
+**Tag:** `[fluent_cart_product_card]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `product_id` | — | WordPress post ID of the product |
+| `price_format` | `starts_from` | How to display the price |
+| `card_width` | `216` | Card width in pixels |
+| `render_as_anchor` | `false` | Wrap the card in an anchor tag |
+
+```
+[fluent_cart_product_card product_id="42" card_width="280"]
+```
+
+---
+
+### Product title
+
+Renders the title of a specific product, optionally as a link.
+
+**Tag:** `[fluent_cart_product_title]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `product_id` | — | Product ID (omit to use current product context) |
+| `is_default` | `false` | `true` to use the current product in the loop |
+| `is_link` | `true` | Wrap title in a link |
+| `link_target` | `_self` | Link target (`_self`, `_blank`) |
+
+```
+[fluent_cart_product_title product_id="42" is_link="true"]
+```
+
+---
+
+### Product image
+
+Renders the featured image for a product.
+
+**Tag:** `[fluent_cart_product_image]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `product_id` | — | Product ID (omit to use current product context) |
+| `is_default` | `false` | `true` to use the current product in the loop |
+
+```
+[fluent_cart_product_image product_id="42"]
+```
+
+---
+
+### Product categories list
+
+Renders a list of product categories, typically used for navigation or filtering.
+
+**Tag:** `[fluent_cart_product_categories]`
+
+```
+[fluent_cart_product_categories]
+```
+
+---
+
+### Store logo
+
+Renders the store logo configured in FluentCart settings.
+
+**Tag:** `[fluent_cart_store_logo]`
+
+```
+[fluent_cart_store_logo]
+```
+
+---
+
+## Button shortcodes
+
+### Add to cart button
+
+Renders an add-to-cart button for a specific product variation.
+
+**Tag:** `[fluent_cart_add_to_cart_button]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `variation_id` | — | Variation ID or variation post ID (required) |
+| `button_text` | `Add to Cart` | Button label |
+| `class` | — | Additional CSS classes |
+
+```
+[fluent_cart_add_to_cart_button variation_id="123" button_text="Add to Cart"]
+```
+
+<Note>
+  `variation_id` accepts either the FluentCart variation primary ID (`fct_product_variations.id`) or the WordPress post ID of the variation. FluentCart will resolve both.
+</Note>
+
+---
+
+### Direct checkout (buy now) button
+
+Renders a buy-now button that links directly to checkout with the specified variation pre-loaded.
+
+**Tag:** `[fluent_cart_checkout_button]`
+
+| Attribute | Default | Description |
+|-----------|---------|-------------|
+| `variation_id` | — | Variation ID or variation post ID (required) |
+| `button_text` | `Buy Now` | Button label |
+| `target` | — | Link target attribute |
+| `instant_checkout` | `no` | `yes` to open checkout in a modal overlay |
+| `class` | — | Additional CSS classes |
+
+```
+[fluent_cart_checkout_button variation_id="123" button_text="Buy Now" instant_checkout="yes"]
+```
+
+---
+
+## Search shortcode
+
+### Search bar
+
+Renders a product search input with optional category filter and shop-app integration.
+
+**Tag:** `[fluent_products_search_bar]`
+
+| Attribute | Description |
+|-----------|-------------|
+| `url_mode` | How search terms are applied to the URL |
+| `category_mode` | Category filter display mode |
+| `link_with_shop_app` | Link search results to a page that uses `[fluent_cart_products]` |
+
+```
+[fluent_products_search_bar link_with_shop_app="yes"]
+```
+
+  </Tab>
+
+  <Tab title="Gutenberg blocks">
+
+## FluentCart block category
+
+These blocks are registered under the **FluentCart** category in the block inserter.
+
+| Block name | Block key | Description |
+|------------|-----------|-------------|
+| Products (shop app) | `fluent-cart/products` | Full product listing page with filters and pagination |
+| Product card | `fluent-cart/product-card` | Single product card |
+| Product carousel | `fluent-cart/product-carousel` | Horizontal scrolling product carousel |
+| Media carousel | `fluent-cart/media-carousel` | Product media carousel |
+| Pricing table | `fluent-cart/product-pricing-table` | Pricing plan table for one or more variants |
+| Mini cart | `fluent-cart/mini-cart` | Cart icon that opens a slide-out drawer |
+| Customer profile | `fluent-cart/customer-profile` | Full customer portal dashboard |
+| Customer dashboard button | `fluent-cart/customer-dashboard-button` | Link button to the customer portal |
+| Search bar | `fluent-cart/fluent-products-search-bar` | Product search input |
+| Product categories list | `fluent-cart/product-categories-list` | Browseable list of product categories |
+| Related product | `fluent-cart/related-product` | Related products grid |
+| Checkout | `fluent-cart/checkout` | Checkout form |
+| Store logo | `fluent-cart/store-logo` | Configured store logo |
+
+### Single product blocks
+
+The following blocks are designed to be placed inside a single product template or page. They read the current product context automatically.
+
+| Block name | Block key | Description |
+|------------|-----------|-------------|
+| Product title | `fluent-cart/product-title` | Product title, optionally linked |
+| Product image | `fluent-cart/product-image` | Product featured image |
+| Product gallery | `fluent-cart/product-gallery` | Product image gallery |
+| Product info | `fluent-cart/product-info` | Core product information section |
+| Product description | `fluent-cart/product-description` | Full product description |
+| Excerpt | `fluent-cart/excerpt` | Product short description |
+| Price range | `fluent-cart/price-range` | Lowest-to-highest variation price |
+| Product SKU | `fluent-cart/product-sku` | Variation SKU display |
+| Buy section | `fluent-cart/buy-section` | Combined add-to-cart and buy-now section |
+| Sale badge | `fluent-cart/sale-badge` | "Sale" indicator badge |
+
+### Stock management blocks
+
+These blocks are only active when the stock management module is enabled.
+
+| Block name | Block key | Description |
+|------------|-----------|-------------|
+| Stock | `fluent-cart/stock` | Stock level indicator |
+| Sold-out badge | `fluent-cart/sold-out-badge` | "Sold out" badge for out-of-stock products |
+
+---
+
+## FluentCart Buttons block category
+
+These blocks are registered under the **FluentCart Buttons** category.
+
+| Block name | Block key | Description |
+|------------|-----------|-------------|
+| Add to cart button | `fluent-cart/add-to-cart-button` | Add-to-cart button for a specific variant, with full block typography, color, spacing, border, and shadow controls |
+| Buy now button | `fluent-cart/buy-now-button` | Buy-now button for a specific variant, with the same styling controls as the add-to-cart button |
+
+<Tip>
+  Both button blocks support full WordPress block supports: typography, color, padding, margin, border radius, border color, and box shadow. Style them using the block sidebar or global styles, with no custom CSS required.
+</Tip>
+
+  </Tab>
+</Tabs>
+
+---
+
+## Email template shortcodes
+
+Email template shortcodes are separate from page shortcodes. They are used exclusively inside FluentCart email notification templates and are replaced with live values when emails are sent.
+
+<AccordionGroup>
+
+  <Accordion title="General shortcodes">
+
+| Shortcode | Description |
+|-----------|-------------|
+| `{{wp.admin_email}}` | WordPress admin email address |
+| `{{wp.site_url}}` | Site URL |
+| `{{wp.site_title}}` | Site title |
+| `{{user.ID}}` | WordPress user ID |
+| `{{user.display_name}}` | User display name |
+| `{{user.first_name}}` | User first name |
+| `{{user.last_name}}` | User last name |
+| `{{user.user_email}}` | User email address |
+| `{{user.user_login}}` | User login (username) |
+
+  </Accordion>
+
+  <Accordion title="Store settings shortcodes">
+
+| Shortcode | Description |
+|-----------|-------------|
+| `{{settings.store_logo}}` | Store logo |
+| `{{settings.store_name}}` | Store name |
+
+  </Accordion>
+
+  <Accordion title="Order shortcodes">
+
+| Shortcode | Description |
+|-----------|-------------|
+| `{{order.id}}` | Order ID |
+| `{{order.uuid}}` | Order UUID |
+| `{{order.rate}}` | Currency exchange rate |
+| `{{order.customer_id}}` | Customer ID |
+| `{{order.ip_address}}` | Customer IP address |
+| `{{order.currency}}` | Order currency code |
+| `{{order.type}}` | Order type (`payment`, `subscription`, `renewal`) |
+| `{{order.subtotal}}` | Order subtotal |
+| `{{order.status}}` | Order status |
+| `{{order.created_at}}` | Order creation date |
+| `{{order.payment_method}}` | Payment method |
+
+  </Accordion>
+
+  <Accordion title="Billing address shortcodes">
+
+| Shortcode | Description |
+|-----------|-------------|
+| `{{order.billing.first_name}}` | Billing first name |
+| `{{order.billing.last_name}}` | Billing last name |
+| `{{order.customer.email}}` | Customer email |
+| `{{order.billing.phone}}` | Billing phone |
+| `{{order.billing.company}}` | Billing company |
+| `{{order.billing.country}}` | Billing country |
+| `{{order.billing.address_1}}` | Billing address line 1 |
+| `{{order.billing.address_2}}` | Billing address line 2 |
+| `{{order.billing.city}}` | Billing city |
+| `{{order.billing.state}}` | Billing state |
+| `{{order.billing.postcode}}` | Billing postcode |
+
+  </Accordion>
+
+  <Accordion title="Shipping address shortcodes">
+
+| Shortcode | Description |
+|-----------|-------------|
+| `{{order.shipping.first_name}}` | Shipping first name |
+| `{{order.shipping.last_name}}` | Shipping last name |
+| `{{order.shipping.email}}` | Shipping email |
+| `{{order.shipping.phone}}` | Shipping phone |
+| `{{order.shipping.company}}` | Shipping company |
+| `{{order.shipping.address_1}}` | Shipping address line 1 |
+| `{{order.shipping.address_2}}` | Shipping address line 2 |
+| `{{order.shipping.city}}` | Shipping city |
+| `{{order.shipping.state}}` | Shipping state |
+| `{{order.shipping.postcode}}` | Shipping postcode |
+
+  </Accordion>
+
+</AccordionGroup>

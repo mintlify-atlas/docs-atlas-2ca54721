@@ -1,0 +1,134 @@
+---
+title: "Migrate from WooCommerce to FluentCart"
+description: "Migrate WooCommerce products, orders, and customers to FluentCart using the built-in migrator module or WP-CLI commands, with full status and field mapping."
+---
+
+FluentCart includes a WooCommerce Migrator module that reads data from an active WooCommerce installation and recreates it in FluentCart's database structure. The migrator handles products, customers, and orders in separate steps so you can run each stage independently and verify results before proceeding.
+
+<Warning>
+  Back up your database before running the migration. The migrator writes directly to FluentCart's tables and some steps cannot be undone without a database restore.
+</Warning>
+
+## What gets migrated
+
+<AccordionGroup>
+  <Accordion title="Products">
+    The migrator copies every WooCommerce product post to a `fluent-products` post type. For each product it migrates:
+
+    - Product title, description, short description, slug, and status
+    - Featured image and gallery images
+    - Product categories (recreated in the `product-categories` taxonomy)
+    - Product brands (recreated in the `product-brands` taxonomy)
+    - Pricing: regular price, sale price, and compare price (stored as integer cents)
+    - Fulfillment type: mapped from WooCommerce's `_downloadable` and `_virtual` flags to FluentCart's `physical`, `digital`, or `service` values
+    - Stock management settings: stock status, quantity, and backorder policy per variation
+    - Product variations with per-variation pricing, images, and downloadable file assignments
+    - Downloadable files: copied to the `uploads/fluent-cart/` directory and linked to their variations
+  </Accordion>
+
+  <Accordion title="Customers">
+    The migrator reads from WooCommerce's `wc_customer_lookup` table and creates a corresponding FluentCart customer record for each WordPress user found there. For each customer it migrates:
+
+    - Email address, first name, last name, and WordPress user ID
+    - Billing address (address 1 & 2, city, state, postcode, country, phone, email)
+    - Shipping address (address 1 & 2, city, state, postcode, country, phone)
+    - Calculated purchase statistics: order count, total spend, average order value, first and last purchase dates
+
+    Customers who already exist in FluentCart (matched by email or user ID) are skipped unless you run the migration with the `--force` flag.
+  </Accordion>
+
+  <Accordion title="Orders">
+    The order migrator requires WooCommerce's High-Performance Order Storage (HPOS) to be enabled. It reads from the `wc_orders` table and recreates each order in FluentCart. For each order it migrates:
+
+    - Order header: status, payment status, payment method, currency, totals (subtotal, tax, shipping, discounts)
+    - Billing and shipping addresses
+    - Line items: product ID, variation ID, quantity, unit price, line total, tax amount, and discount
+    - Fee items: name, amount, and tax
+    - Coupon line items: creates a corresponding FluentCart coupon record if one does not already exist
+    - Shipping method metadata
+    - Selected order metadata: transaction ID, customer note, order key, UTM parameters
+
+    Migrated orders receive an invoice number prefixed with `WC-` (for example, `WC-12345`) so they are distinguishable from native FluentCart orders.
+
+    **Order status mapping:**
+
+    | WooCommerce status | FluentCart status | Payment status |
+    |---|---|---|
+    | `wc-completed` | `completed` | `paid` |
+    | `wc-processing` | `processing` | `paid` |
+    | `wc-pending` | `pending` | `pending` |
+    | `wc-on-hold` | `on-hold` | `pending` |
+    | `wc-cancelled` | `failed` | `failed` |
+    | `wc-refunded` | `refunded` | `refunded` |
+    | `wc-failed` | `failed` | `failed` |
+
+    <Note>
+      Orders must be migrated last. The order migrator checks that customers and product variations exist in FluentCart before it runs, and will abort if either count is zero.
+    </Note>
+  </Accordion>
+</AccordionGroup>
+
+## Prerequisites
+
+- WooCommerce must be installed and active on the same WordPress site as FluentCart.
+- For order migration, WooCommerce HPOS must be enabled (**WooCommerce > Settings > Advanced > Features > High-performance order storage**).
+- FluentCart must be installed and its required database tables must exist. If you have not yet completed the FluentCart setup, do so before running the migration.
+
+## Running the migration
+
+<Steps>
+  <Step title="Enable the WooCommerce Migrator module">
+    Go to **FluentCart > Settings > Modules** and toggle on **WooCommerce Migrator**. Save the settings.
+  </Step>
+  <Step title="Open the migrator">
+    Navigate to **FluentCart > WooCommerce Migrator** in the WordPress admin sidebar.
+  </Step>
+  <Step title="Migrate products">
+    Click **Migrate Products** to start the product migration. The migrator first imports categories and brands, then processes each product. Progress and any failed product IDs are displayed when the step completes.
+  </Step>
+  <Step title="Migrate customers">
+    Click **Migrate Customers** after products are complete. The migrator reads all users from the WooCommerce customer lookup table and creates FluentCart customer records with billing and shipping addresses.
+  </Step>
+  <Step title="Migrate orders">
+    Click **Migrate Orders** after customers are complete. Orders are processed in batches of 50. Each order is wrapped in a database transaction, so a failure on one order does not affect the others.
+  </Step>
+  <Step title="Review migration results">
+    After each step, review the success, failed, and skipped counts. Failed item details are logged and can be reviewed to diagnose issues.
+  </Step>
+</Steps>
+
+## Running migrations via WP-CLI
+
+The WooCommerce Migrator also supports migration via the command line using `WP_CLI`. This is useful for large stores where running the migration through the browser may time out.
+
+```bash
+# Migrate products (including categories, brands, and downloadable files)
+wp fluent-cart migrate products
+
+# Migrate customers
+wp fluent-cart migrate customers
+
+# Migrate orders
+wp fluent-cart migrate orders
+
+# Migrate products and allow updates to existing FluentCart products
+wp fluent-cart migrate products --update
+```
+
+<Info>
+  Run `wp fluent-cart migrate products` before `migrate customers`, and both before `migrate orders`. The order migrator checks for existing customers and product variations and will not run if either is absent.
+</Info>
+
+## Post-migration checklist
+
+After all three steps complete, verify the following before disabling WooCommerce:
+
+- **Products**: Confirm product titles, prices, and images appear correctly in FluentCart. Check that downloadable files are accessible and that variation stock levels match your WooCommerce records.
+- **Customers**: Spot-check a few customer records in **FluentCart > Customers** to confirm billing and shipping addresses transferred correctly.
+- **Orders**: Review a sample of migrated orders, particularly any with coupons or fees. Confirm payment statuses map as expected.
+- **Payment gateways**: Configure your FluentCart payment methods. WooCommerce gateway settings do not transfer automatically.
+- **Permalinks**: After disabling WooCommerce, regenerate WordPress permalinks from **Settings > Permalinks** to avoid broken product URLs.
+
+<Warning>
+  Auto-created coupons from the order migration have "Auto-created during WooCommerce migration" in their notes field. Review these before enabling them for active checkout use — they carry the discount amount from the original order, not necessarily the intended coupon configuration.
+</Warning>

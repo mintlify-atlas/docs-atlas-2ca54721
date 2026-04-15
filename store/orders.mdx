@@ -1,0 +1,207 @@
+---
+title: "Orders: View, Manage, and Refund"
+description: "Understand FluentCart order statuses, payment and shipping states, and how to create, update, refund, and manage orders from the admin."
+---
+
+Every purchase made through FluentCart creates an order record in the `fct_orders` table. Orders track the full lifecycle of a transaction — from the initial payment attempt through fulfillment, refunds, and subscription renewals. The **FluentCart → Orders** screen lists all orders with filtering, search, and bulk action tools.
+
+## Order list
+
+The orders list supports:
+
+- **Search** — by order ID, invoice number, status, payment method, product title, or customer name/email
+- **Filtering** — by order status, payment status, shipping status, order type, fulfillment type, and date range
+- **Pagination** — configurable page size
+- **Bulk actions** — applied to selected orders (see [Bulk actions](#bulk-actions))
+
+## Order statuses
+
+Each order has three independent status fields: an overall order status, a payment status, and a shipping status.
+
+### Order status
+
+| Status | Description |
+|--------|-------------|
+| `processing` | Payment has been received and the order is being fulfilled |
+| `completed` | The order has been fully fulfilled; `completed_at` timestamp is set |
+| `on-hold` | The order is paused, awaiting manual review or payment confirmation |
+| `canceled` | The order has been canceled; only canceled orders (and on-hold orders) can be deleted |
+| `failed` | The payment attempt failed |
+
+<Note>
+Once an order reaches `completed` status it cannot be moved back to another status through the standard status update flow.
+</Note>
+
+### Payment status
+
+| Status | Description |
+|--------|-------------|
+| `pending` | No payment has been collected yet |
+| `paid` | Full payment has been received |
+| `partially_paid` | A partial payment has been collected |
+| `authorized` | Payment has been authorized but not yet captured |
+| `refunded` | The full amount has been refunded; `refunded_at` timestamp is set |
+| `partially_refunded` | A partial refund has been issued |
+| `failed` | The payment attempt failed |
+
+### Shipping status
+
+| Status | Description |
+|--------|-------------|
+| `unshipped` | Physical items have not yet been dispatched |
+| `shipped` | Items have been dispatched |
+| `delivered` | Items have been confirmed as delivered |
+| `unshippable` | Items cannot be shipped (e.g. address issue) |
+
+<Info>
+Shipping status is only relevant for orders with `fulfillment_type` of `physical`. Digital orders do not track a shipping status.
+</Info>
+
+## Order types and fulfillment types
+
+### Order type
+
+| Type | Description |
+|------|-------------|
+| `payment` | A standard one-time purchase |
+| `subscription` | The initial order for a subscription product; a `fct_subscriptions` record is linked to this order |
+| `renewal` | A recurring charge for an active subscription; `parent_id` points to the original subscription order |
+
+### Fulfillment type
+
+| Type | Description |
+|------|-------------|
+| `physical` | Order contains physical items that require shipping |
+| `digital` | Order contains downloadable or service items; no shipping required |
+| `mixed` | Order contains both physical and digital items |
+
+## Order amounts
+
+The order total is calculated as:
+
+```
+total_amount = subtotal − (manual_discount_total + coupon_discount_total) + shipping_total + tax_total
+```
+
+| Field | Description |
+|-------|-------------|
+| `subtotal` | Sum of `quantity × unit_price` across all order items |
+| `manual_discount_total` | Discount applied manually by an admin without a coupon |
+| `coupon_discount_total` | Discount applied via one or more coupons |
+| `shipping_total` | Combined shipping cost from item-level shipping classes and zone delivery charge |
+| `tax_total` | Sum of item tax amounts, discount tax, and shipping tax |
+| `total_paid` | Amount actually collected from the customer |
+| `total_refund` | Total amount refunded |
+
+## Creating a manual order
+
+Admins can create orders on behalf of customers directly from the admin panel.
+
+<Steps>
+  <Step title="Open the new order screen">
+    Go to **FluentCart → Orders** and click **Create Order**.
+  </Step>
+  <Step title="Select or create a customer">
+    Search for an existing customer by name or email. If the customer does not exist, create a new customer record inline.
+  </Step>
+  <Step title="Add order items">
+    Search for products and select the variations to add. Set the quantity for each item. The subtotal updates automatically.
+  </Step>
+  <Step title="Apply discounts and shipping">
+    Optionally apply a manual discount or select a shipping method. If the order contains physical items, choose an applicable shipping method for the customer's country.
+  </Step>
+  <Step title="Apply a coupon (optional)">
+    Enter a coupon code to apply a discount. The coupon is validated against all eligibility rules before being applied.
+  </Step>
+  <Step title="Set payment method and status">
+    Select the payment method and set the initial payment status. For offline payments, set the status to `pending` and mark it as paid after collecting payment.
+  </Step>
+  <Step title="Save the order">
+    Click **Create Order**. The order is created and the customer receives an order confirmation if email notifications are configured.
+  </Step>
+</Steps>
+
+<Note>
+Manual orders do not currently support subscription products.
+</Note>
+
+## Updating order status
+
+To change the status of a single order:
+
+1. Open the order detail page.
+2. Use the **Order Status**, **Payment Status**, or **Shipping Status** dropdowns to select the new value.
+3. Save the changes.
+
+When marking an order's payment status, stock is adjusted if stock management is enabled on the product variations. For digital orders, FluentCart automatically transitions the order to `completed` when payment is marked as paid.
+
+## Marking an order as paid
+
+Use the **Mark as Paid** action on an order's detail page when payment has been collected outside of an automated payment gateway (e.g. bank transfer or cash). This:
+
+- Records a new `succeeded` transaction against the order
+- Sets `payment_status` to `paid` and `total_paid` to the full order amount
+- Transitions the order to `processing`
+- Automatically advances to `completed` if the fulfillment type is `digital`
+
+You can supply an optional note and a vendor charge reference when marking an order as paid.
+
+## Refunding an order
+
+<Steps>
+  <Step title="Open the order">
+    Navigate to the order detail page for the order you want to refund.
+  </Step>
+  <Step title="Select a transaction">
+    Choose the transaction to refund from the Transactions panel.
+  </Step>
+  <Step title="Enter the refund amount">
+    Specify the amount to refund. Partial refunds are supported; the payment status will be updated to `partially_refunded`.
+  </Step>
+  <Step title="Process the refund">
+    Click **Refund**. FluentCart attempts to issue the refund through the original payment gateway. The result of both the FluentCart-side update and the gateway refund are reported separately.
+  </Step>
+  <Step title="Cancel subscription (optional)">
+    For subscription orders, you can optionally cancel the associated subscription at the same time as the refund.
+  </Step>
+</Steps>
+
+<Warning>
+Orders that have been upgraded to a different plan cannot be refunded.
+</Warning>
+
+After a refund, `total_refund` is updated on the order and a refund transaction record is created. The refunded amount is distributed proportionally across the order items' `refund_total` fields.
+
+## Changing the customer on an order
+
+To reassign an order to a different customer:
+
+1. Open the order detail page.
+2. Use the **Change Customer** panel to search for an existing customer or create a new one inline.
+3. Confirm the change.
+
+When the customer is changed, FluentCart:
+
+- Updates `customer_id` on the order and all related renewal orders
+- Transfers associated subscription records to the new customer
+- Recalculates lifetime value (LTV) for both the old and the new customer
+
+## Adding notes to an order
+
+Order notes (the `note` field) can be added or updated from the order detail screen. Notes are stored on the order record and are visible to admins. Activity log entries are created automatically for significant status changes.
+
+## Bulk actions
+
+Select one or more orders in the list to apply a bulk action:
+
+| Action | Description |
+|--------|-------------|
+| **Delete orders** | Permanently deletes selected orders and all related records (transactions, items, meta, addresses). Only `canceled` and `on-hold` orders without active subscriptions can be deleted in live mode. |
+| **Change order status** | Sets all selected orders to the chosen order status |
+| **Change payment status** | Sets the payment status on all selected orders |
+| **Change shipping status** | Sets the shipping status on all selected orders |
+| **Capture payments** | Captures authorized payments for selected orders |
+
+<Warning>
+Order deletion is permanent. Only orders in `canceled` or `on-hold` status can be deleted, and orders with paid, non-refunded amounts cannot be deleted in live mode.
+</Warning>

@@ -1,0 +1,177 @@
+---
+title: "Configure Email Notifications"
+description: "Configure FluentCart email notifications for orders, subscriptions, refunds, and shipping events. Customize templates using shortcodes and schedule reminders."
+---
+
+FluentCart sends automated emails when key store events occur, such as a completed payment, a subscription renewal, or a refund. Each notification has a default template that works out of the box, and you can customize the subject line and body for any of them from **FluentCart > Email Notifications**.
+
+## Email settings
+
+Before editing individual notifications, configure the global sending settings at **FluentCart > Email Notifications > Settings**.
+
+| Setting | Description |
+|---|---|
+| **From name** | The sender name that appears in the customer's inbox. Defaults to the site name if left blank. |
+| **From email** | The email address used as the sender. Defaults to the WordPress admin email if left blank. |
+| **Reply-to name** | Optional name for the reply-to header. |
+| **Reply-to email** | Optional address for the reply-to header. |
+| **Admin email** | The address that receives admin copies of notifications. Defaults to `{{wp.admin_email}}`. |
+| **Email footer** | Optional footer text appended to every outgoing email. |
+
+<Tip>
+  Install [FluentSMTP](https://wordpress.org/plugins/fluent-smtp/) to route FluentCart emails through a dedicated SMTP provider and improve deliverability.
+</Tip>
+
+## Available notifications
+
+FluentCart includes the following built-in notifications. Each can be independently enabled or disabled, and its subject line can be customized.
+
+### Order notifications
+
+| Notification | Recipient | Trigger |
+|---|---|---|
+| New order paid (admin copy) | Admin | Payment confirmed for any order |
+| Purchase receipt | Customer | Payment confirmed for any order |
+| Order placed — offline payment (admin copy) | Admin | Order placed with an offline payment method |
+| Order confirmation — offline payment | Customer | Order placed with an offline payment method |
+| Order refunded (admin copy) | Admin | Partial or full refund issued |
+| Refund confirmation | Customer | Partial or full refund issued |
+| Order shipped | Customer | Shipping status changed to Shipped |
+| Order delivered | Customer | Shipping status changed to Delivered |
+
+### Subscription notifications
+
+| Notification | Recipient | Trigger |
+|---|---|---|
+| Subscription renewed (admin copy) | Admin | Renewal payment succeeds |
+| Subscription renewal receipt | Customer | Renewal payment succeeds |
+| Subscription canceled (admin copy) | Admin | Subscription canceled |
+| Subscription canceled | Customer | Subscription canceled |
+
+### Scheduler / reminder notifications
+
+These notifications are sent on a schedule rather than immediately when an event occurs.
+
+| Notification | Recipient | Trigger |
+|---|---|---|
+| Payment reminder | Customer | Pending payment on an order (on demand) |
+| Upcoming renewal reminder (admin copy) | Admin | Sent when a renewal reminder goes to a customer |
+| Upcoming renewal reminder | Customer | Before a subscription auto-renews |
+| Trial ending soon (admin copy) | Admin | Sent when a trial-end reminder goes to a customer |
+| Trial ending soon | Customer | Before a trial period converts to a paid subscription |
+
+<Note>
+  The offline payment notifications and the payment reminder are always active and cannot be disabled — they send automatically when the triggering condition is met.
+</Note>
+
+## Customizing a notification template
+
+<Steps>
+  <Step title="Open the notification">
+    Go to **FluentCart > Email Notifications** and click the notification you want to edit.
+  </Step>
+  <Step title="Edit the subject line">
+    Update the **Subject** field. You can use any shortcode in the subject — for example, `Purchase Receipt #{{order.invoice_no}}`.
+  </Step>
+  <Step title="Customize the email body">
+    Toggle off **Use default email body** to enable the custom body editor. Write your content using shortcodes where you need dynamic values.
+  </Step>
+  <Step title="Save changes">
+    Click **Save** to apply your changes. To revert to the default template, toggle **Use default email body** back on and save.
+  </Step>
+</Steps>
+
+## Previewing the default template
+
+You can preview how the default email template renders before sending it to customers. From the notification edit screen, select a template from the **Email Template** dropdown and click **Preview**. The preview renders the full email — including the header, footer, and resolved shortcodes — in an iframe with all links disabled.
+
+## Available shortcodes
+
+Use shortcodes in email subject lines and body content to insert dynamic values at send time.
+
+### General
+
+```text
+{{wp.admin_email}}       WordPress admin email address
+{{wp.site_url}}          Site URL
+{{wp.site_title}}        Site title
+{{user.ID}}              WordPress user ID
+{{user.display_name}}    User display name
+{{user.first_name}}      User first name
+{{user.last_name}}       User last name
+{{user.user_email}}      User email address
+{{user.user_login}}      User login name
+```
+
+### Store settings
+
+```text
+{{settings.store_logo}}  Store logo image
+{{settings.store_name}}  Store name
+```
+
+### Order
+
+```text
+{{order.id}}             Order ID
+{{order.uuid}}           Order UUID
+{{order.status}}         Order status
+{{order.type}}           Order type
+{{order.currency}}       Order currency code
+{{order.subtotal}}       Order subtotal
+{{order.rate}}           Exchange rate
+{{order.customer_id}}    Customer ID
+{{order.ip_address}}     Customer IP address
+{{order.payment_method}} Payment method
+{{order.created_at}}     Order creation date
+```
+
+### Billing address
+
+```text
+{{order.billing.first_name}}  Billing first name
+{{order.billing.last_name}}   Billing last name
+{{order.customer.email}}      Billing email
+{{order.billing.phone}}       Billing phone
+{{order.billing.company}}     Billing company
+{{order.billing.address_1}}   Billing address line 1
+{{order.billing.address_2}}   Billing address line 2
+{{order.billing.city}}        Billing city
+{{order.billing.state}}       Billing state
+{{order.billing.country}}     Billing country
+{{order.billing.postcode}}    Billing postcode
+```
+
+### Shipping address
+
+```text
+{{order.shipping.first_name}}  Shipping first name
+{{order.shipping.last_name}}   Shipping last name
+{{order.shipping.email}}       Shipping email
+{{order.shipping.phone}}       Shipping phone
+{{order.shipping.company}}     Shipping company
+{{order.shipping.address_1}}   Shipping address line 1
+{{order.shipping.address_2}}   Shipping address line 2
+{{order.shipping.city}}        Shipping city
+{{order.shipping.state}}       Shipping state
+{{order.shipping.country}}     Shipping country
+{{order.shipping.postcode}}    Shipping postcode
+```
+
+## Email reminders
+
+Reminder emails for subscriptions and pending payments are scheduled events rather than instant triggers. Configure when reminders fire from **FluentCart > Settings > Reminders**.
+
+### Sending a manual reminder
+
+You can trigger a reminder immediately from an order or subscription record without waiting for the scheduled time:
+
+1. Open the order or subscription in the FluentCart admin.
+2. Locate the **Send Reminder** action.
+3. Select the reminder event type and confirm.
+
+The reminder uses the same template configured in **Email Notifications**, so any customizations you have made apply to manual sends as well.
+
+<Warning>
+  Sending a manual reminder immediately delivers the email to the customer. Confirm the correct event type and entity before triggering.
+</Warning>

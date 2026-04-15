@@ -1,0 +1,301 @@
+---
+title: "Build a Custom Payment Gateway"
+description: "Implement the AbstractPaymentGateway interface to create a fully custom payment gateway and register it with FluentCart's GatewayManager."
+---
+
+FluentCart exposes `AbstractPaymentGateway` — an abstract base class that implements the `PaymentGatewayInterface` — so you can integrate any payment provider without forking the plugin. Once your gateway class is registered with FluentCart's `GatewayManager`, it appears alongside the built-in gateways in the payment method selector at checkout.
+
+<Warning>
+Your gateway class **must** extend `AbstractPaymentGateway`. Passing an instance that does not extend this class to `registerCustomPaymentMethod()` will throw an exception and the gateway will not be registered.
+</Warning>
+
+## Required interface methods
+
+`AbstractPaymentGateway` implements `PaymentGatewayInterface`, which declares the following methods that every gateway must provide:
+
+| Method | Signature | Purpose |
+|--------|-----------|---------|
+| `meta()` | `meta(): array` | Return gateway metadata (title, slug, route, logo, etc.) |
+| `makePaymentFromPaymentInstance()` | `makePaymentFromPaymentInstance(PaymentInstance $paymentInstance)` | Process a payment and return a result array |
+| `handleIPN()` | `handleIPN(): void` | Handle incoming webhook / IPN notifications from the payment provider |
+| `getOrderInfo()` | `getOrderInfo(array $data)` | Return order information for a given data set |
+| `fields()` | `fields(): array` | Return the admin settings field definitions for this gateway |
+
+In addition, `AbstractPaymentGateway` requires a `BaseGatewaySettings` instance passed to its constructor. You must create a concrete settings class that extends `BaseGatewaySettings` and provides default values.
+
+## Required meta() keys
+
+The `GatewayManager` validates that every registered gateway's `meta()` return value contains the following keys. Missing any of them will throw an exception at registration time.
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `title` | string | Human-readable gateway name shown in the admin |
+| `route` | string | URL-safe slug used for routing and IPN paths |
+| `slug` | string | Internal identifier (usually the same as `route`) |
+| `logo` | string | URL to the gateway logo image |
+| `description` | string | Short description shown to customers |
+| `brand_color` | string | Hex color associated with the gateway brand |
+| `icon` | string | URL to a small gateway icon |
+| `status` | bool | Whether the gateway is currently active |
+| `upcoming` | bool | Set to `true` to show the gateway as "coming soon" |
+
+## Implementation guide
+
+<Steps>
+
+  <Step title="Create a settings class">
+
+Create a class that extends `BaseGatewaySettings`. This class stores and retrieves your gateway's admin configuration (API keys, mode, etc.) from the WordPress options table.
+
+```php
+<?php
+
+namespace MyPlugin\PaymentMethods;
+
+use FluentCart\App\Modules\PaymentMethods\Core\BaseGatewaySettings;
+
+class MyGatewaySettings extends BaseGatewaySettings
+{
+    // The option key used to persist this gateway's settings
+    public $methodHandler = 'fluent_cart_payment_settings_my_gateway';
+
+    public static function getDefaults(): array
+    {
+        return [
+            'is_active'    => 'no',
+            'payment_mode' => 'test',
+            'api_key'      => '',
+            'secret_key'   => '',
+        ];
+    }
+
+    public function isActive(): bool
+    {
+        return $this->get( 'is_active' ) === 'yes';
+    }
+
+    public function getMode(): string
+    {
+        return $this->get( 'payment_mode' ) ?: 'test';
+    }
+
+    public function getPublicKey(): string
+    {
+        return (string) $this->get( 'api_key' );
+    }
+
+    public function getApiKey(): string
+    {
+        return (string) $this->get( 'secret_key' );
+    }
+
+    public function get( $key = '' )
+    {
+        if ( $key && isset( $this->settings[ $key ] ) ) {
+            return $this->settings[ $key ];
+        }
+        return $this->settings;
+    }
+}
+```
+
+  </Step>
+
+  <Step title="Create the gateway class">
+
+Create a class that extends `AbstractPaymentGateway`. Implement all methods required by `PaymentGatewayInterface` and override any `AbstractPaymentGateway` methods you need to customize.
+
+```php
+<?php
+
+namespace MyPlugin\PaymentMethods;
+
+use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
+use FluentCart\App\Services\Payments\PaymentInstance;
+use FluentCart\Framework\Support\Arr;
+
+class MyGateway extends AbstractPaymentGateway
+{
+    /**
+     * Declare the features this gateway supports.
+     * Built-in feature flags: 'payment', 'refund', 'subscriptions'
+     */
+    public array $supportedFeatures = ['payment'];
+
+    public function __construct()
+    {
+        parent::__construct(
+            new MyGatewaySettings()
+            // Pass a subscription module as the second argument
+            // if your gateway supports subscriptions
+        );
+    }
+
+    /**
+     * Gateway metadata. All keys listed here are required by GatewayManager.
+     */
+    public function meta(): array
+    {
+        return [
+            'title'       => __( 'My Payment Gateway', 'my-plugin' ),
+            'route'       => 'my_gateway',
+            'slug'        => 'my_gateway',
+            'description' => __( 'Pay securely with My Payment Gateway.', 'my-plugin' ),
+            'logo'        => plugin_dir_url( __FILE__ ) . 'assets/logo.svg',
+            'icon'        => plugin_dir_url( __FILE__ ) . 'assets/icon.svg',
+            'brand_color' => '#0057ff',
+            'upcoming'    => false,
+            'status'      => $this->settings->get( 'is_active' ) === 'yes',
+        ];
+    }
+
+    /**
+     * Process a payment initiated from the checkout.
+     *
+     * Return an array with:
+     *   - 'status'      => 'success' | 'failed'
+     *   - 'message'     => human-readable result
+     *   - 'redirect_to' => URL to redirect the customer (on success)
+     */
+    public function makePaymentFromPaymentInstance( PaymentInstance $paymentInstance )
+    {
+        try {
+            $order = $paymentInstance->getOrder();
+
+            // Call your payment provider's API here
+            $result = my_plugin_charge(
+                $this->settings->getApiKey(),
+                $order->total_amount,
+                $order->currency
+            );
+
+            if ( $result['success'] ) {
+                return [
+                    'status'      => 'success',
+                    'message'     => __( 'Payment successful.', 'my-plugin' ),
+                    'redirect_to' => $this->getSuccessUrl( $paymentInstance->getTransaction() ),
+                ];
+            }
+
+            return [
+                'status'  => 'failed',
+                'message' => $result['error_message'],
+            ];
+
+        } catch ( \Exception $e ) {
+            return [
+                'status'  => 'failed',
+                'message' => $e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Handle incoming IPN / webhook notifications from the payment provider.
+     * Read the raw POST body, verify the signature, and update orders accordingly.
+     */
+    public function handleIPN(): void
+    {
+        $payload = file_get_contents( 'php://input' );
+        $event   = json_decode( $payload, true );
+
+        if ( ! $event || ! my_plugin_verify_webhook( $payload, $_SERVER['HTTP_MY_GATEWAY_SIGNATURE'] ?? '' ) ) {
+            wp_die( 'Invalid signature', 'Forbidden', [ 'response' => 403 ] );
+        }
+
+        // Process the event and update the order status
+    }
+
+    /**
+     * Return order information for a given data set.
+     * Used internally by FluentCart to display gateway-specific order details.
+     */
+    public function getOrderInfo( array $data ): void
+    {
+        // Implement if your gateway stores extra order metadata
+    }
+
+    /**
+     * Admin settings field definitions.
+     * Each key is a settings field slug; each value is a field descriptor array.
+     */
+    public function fields(): array
+    {
+        return [
+            'api_key' => [
+                'label'       => __( 'API Key', 'my-plugin' ),
+                'type'        => 'input_text',
+                'placeholder' => 'pk_live_...',
+            ],
+            'secret_key' => [
+                'label'       => __( 'Secret Key', 'my-plugin' ),
+                'type'        => 'input_text',
+                'placeholder' => 'sk_live_...',
+            ],
+        ];
+    }
+
+    /**
+     * Optional: validate settings before they are saved.
+     * Return an array with 'status' => 'failed' and a 'message' to abort saving.
+     */
+    public static function validateSettings( $data ): array
+    {
+        if ( empty( $data['api_key'] ) ) {
+            return [
+                'status'  => 'failed',
+                'message' => __( 'API Key is required.', 'my-plugin' ),
+            ];
+        }
+
+        return $data;
+    }
+}
+```
+
+  </Step>
+
+  <Step title="Register the gateway">
+
+Register your gateway instance with FluentCart via `FluentCartGeneralApi::registerCustomPaymentMethod()`. Do this on the `init` action to ensure FluentCart has fully loaded before you register.
+
+```php
+<?php
+
+add_action( 'init', function () {
+    if ( ! function_exists( 'fluentCartGeneralApi' ) ) {
+        return; // FluentCart is not active
+    }
+
+    fluentCartGeneralApi()->registerCustomPaymentMethod(
+        'my_gateway',        // Unique gateway name — use the same value as your 'route' meta key
+        new \MyPlugin\PaymentMethods\MyGateway()
+    );
+} );
+```
+
+The `GatewayManager` calls your gateway's `boot()` method (if you define one) immediately after registration — use `boot()` to register any gateway-specific WordPress actions and filters, such as AJAX handlers or IPN listeners.
+
+<Note>
+The first argument to `registerCustomPaymentMethod()` is the internal gateway name used by `GatewayManager` to look up the instance. It does not need to match `meta()['slug']`, but keeping them consistent avoids confusion.
+</Note>
+
+  </Step>
+
+</Steps>
+
+## Optional methods to override
+
+`AbstractPaymentGateway` provides default implementations for the following methods. Override them in your subclass to customize behavior.
+
+| Method | Default behavior | Why you might override it |
+|--------|-----------------|--------------------------|
+| `boot()` | No-op | Register gateway-specific WordPress actions (AJAX, IPN URL handlers) |
+| `processRefund($transaction, $amount, $args)` | Returns a `WP_Error` | Implement refund logic against your payment provider's API |
+| `getEnqueueScriptSrc($hasSubscription)` | Returns `[]` | Return an array of script descriptors to enqueue on the checkout page |
+| `getEnqueueStyleSrc()` | Returns `[]` | Return an array of stylesheet descriptors |
+| `getLocalizeData()` | Returns `[]` | Return data to pass to your checkout JavaScript via `wp_localize_script` |
+| `getTransactionUrl($url, $data)` | Returns `$url` unchanged | Return a link to the transaction in your payment provider's dashboard |
+| `getSubscriptionUrl($url, $data)` | Returns `$url` unchanged | Return a link to the subscription in your payment provider's dashboard |
+| `isCurrencySupported()` | Returns `true` | Return `false` for currencies your provider does not support |
+| `getConsentServiceName()` | Returns `null` | Return a service name for cookie consent plugins (Usercentrics, CookieYes, etc.) |

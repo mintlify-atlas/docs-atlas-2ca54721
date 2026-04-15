@@ -1,0 +1,645 @@
+---
+title: "REST API Endpoints for Orders"
+description: "Full reference for FluentCart REST API order endpoints: list, create, update statuses, issue refunds, change customers, and manage transactions."
+---
+
+FluentCart's order endpoints cover the full order lifecycle — from creating manual orders to issuing refunds and updating addresses. All endpoints are prefixed with `/?fluentcart-api/orders` and require an authenticated WordPress session with appropriate permissions.
+
+<Info>
+All monetary values in order responses (`total_amount`, `subtotal`, `shipping_total`, `tax_total`, `total_paid`, `total_refund`) are stored and returned in **cents**. Divide by 100 to get the display amount. For example, `total_amount: 2999` represents $29.99.
+</Info>
+
+---
+
+## List orders
+
+Retrieves a paginated list of orders, with optional filtering.
+
+```
+GET /?fluentcart-api/orders
+```
+
+**Required permission:** `orders/view`
+
+### Query parameters
+
+<ParamField query="search" type="string">
+  Search by invoice number, customer name, or email.
+</ParamField>
+
+<ParamField query="page" type="integer" default="1">
+  Page number.
+</ParamField>
+
+<ParamField query="per_page" type="integer" default="15">
+  Results per page.
+</ParamField>
+
+<ParamField query="status" type="string">
+  Filter by order status: `processing`, `completed`, `on-hold`, `canceled`, `failed`.
+</ParamField>
+
+<ParamField query="payment_status" type="string">
+  Filter by payment status: `pending`, `paid`, `partially_paid`, `failed`, `refunded`, `partially_refunded`, `authorized`.
+</ParamField>
+
+<ParamField query="type" type="string">
+  Filter by order type: `payment`, `subscription`, `renewal`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="orders" type="object">
+  Paginated order collection.
+  <Expandable title="orders object">
+    <ResponseField name="data" type="array">
+      Array of order objects. Key fields per order are described below.
+    </ResponseField>
+    <ResponseField name="current_page" type="integer">Current page.</ResponseField>
+    <ResponseField name="per_page" type="integer">Items per page.</ResponseField>
+    <ResponseField name="total" type="integer">Total matching orders.</ResponseField>
+    <ResponseField name="last_page" type="integer">Total pages.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/orders&status=processing&per_page=20" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Create order
+
+Creates a new manual order.
+
+```
+POST /?fluentcart-api/orders
+```
+
+**Required permission:** `orders/create`
+
+<Warning>
+Subscription products cannot be used in manual orders by default. The `fluent_cart/order/is_subscription_allowed_in_manual_order` filter must return `true` to enable this.
+</Warning>
+
+### Body parameters
+
+<ParamField body="customer_id" type="integer" required>
+  ID of the customer from `fct_customers.id`.
+</ParamField>
+
+<ParamField body="order_items" type="array" required>
+  Array of items to include in the order.
+  <Expandable title="order_items fields">
+    <ParamField body="order_items[].id" type="integer" required>
+      Variation ID from `fct_product_variations.id`.
+    </ParamField>
+    <ParamField body="order_items[].quantity" type="integer" required>
+      Quantity to order.
+    </ParamField>
+    <ParamField body="order_items[].unit_price" type="integer" required>
+      Unit price in cents.
+    </ParamField>
+    <ParamField body="order_items[].payment_type" type="string">
+      `onetime` or `subscription`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="currency" type="string" default="USD">
+  ISO currency code.
+</ParamField>
+
+<ParamField body="payment_method" type="string">
+  Payment method key (e.g., `stripe`, `offline_payment`).
+</ParamField>
+
+<ParamField body="shipping_total" type="integer">
+  Shipping amount in cents.
+</ParamField>
+
+<ParamField body="discount" type="object">
+  Manual discount details.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+<ResponseField name="order_id" type="integer">
+  ID of the newly created order.
+</ResponseField>
+<ResponseField name="uuid" type="string">
+  Unique identifier for the order, used in receipt URLs.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/orders" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "customer_id": 5,
+    "currency": "USD",
+    "payment_method": "offline_payment",
+    "order_items": [
+      { "id": 7, "quantity": 2, "unit_price": 2999, "payment_type": "onetime" }
+    ]
+  }'
+```
+
+---
+
+## Get order details
+
+Retrieves the full details of a single order.
+
+```
+GET /?fluentcart-api/orders/{order_id}
+```
+
+**Required permission:** `orders/view`
+
+### Path parameters
+
+<ParamField path="order_id" type="integer" required>
+  ID of the order from `fct_orders.id`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="order" type="object">
+  Full order object.
+  <Expandable title="order fields">
+    <ResponseField name="id" type="integer">Order ID.</ResponseField>
+    <ResponseField name="invoice_no" type="string">Invoice number string.</ResponseField>
+    <ResponseField name="status" type="string">`processing`, `completed`, `on-hold`, `canceled`, `failed`.</ResponseField>
+    <ResponseField name="type" type="string">`payment`, `subscription`, or `renewal`.</ResponseField>
+    <ResponseField name="payment_status" type="string">`pending`, `paid`, `partially_paid`, `failed`, `refunded`, `partially_refunded`, `authorized`.</ResponseField>
+    <ResponseField name="currency" type="string">ISO currency code.</ResponseField>
+    <ResponseField name="subtotal" type="integer">Subtotal in cents.</ResponseField>
+    <ResponseField name="shipping_total" type="integer">Shipping in cents.</ResponseField>
+    <ResponseField name="tax_total" type="integer">Tax in cents.</ResponseField>
+    <ResponseField name="total_amount" type="integer">Final order total in cents.</ResponseField>
+    <ResponseField name="total_paid" type="integer">Amount paid in cents.</ResponseField>
+    <ResponseField name="total_refund" type="integer">Amount refunded in cents.</ResponseField>
+    <ResponseField name="order_items" type="array">Line items.</ResponseField>
+    <ResponseField name="customer" type="object">Customer details.</ResponseField>
+    <ResponseField name="receipt_url" type="string">URL to the customer receipt page.</ResponseField>
+    <ResponseField name="created_at" type="string">ISO datetime of order creation.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="can_send_payment_reminder" type="boolean">
+  Whether a payment reminder email can be dispatched for this order.
+</ResponseField>
+
+### Example
+
+```bash
+curl "https://example.com/?fluentcart-api/orders/42" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Update order
+
+Updates an existing order's items, amounts, and metadata.
+
+```
+POST /?fluentcart-api/orders/{order_id}
+```
+
+**Required permission:** `orders/manage`
+
+<Warning>
+Subscription orders cannot be edited via this endpoint. The request will return a `400` error if you attempt to update a subscription order.
+</Warning>
+
+### Path parameters
+
+<ParamField path="order_id" type="integer" required>
+  ID of the order to update.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="order_items" type="array">
+  Updated line items. Include a `deletedItems` array to remove specific line item IDs.
+</ParamField>
+
+<ParamField body="shipping_total" type="integer">
+  Updated shipping total in cents. The difference is automatically adjusted into `total_amount`.
+</ParamField>
+
+<ParamField body="total_amount" type="integer">
+  Updated order total in cents.
+</ParamField>
+
+<ParamField body="payment_status" type="string">
+  Updated payment status.
+</ParamField>
+
+<ParamField body="discount" type="object">
+  Manual discount override.
+</ParamField>
+
+<ParamField body="couponCalculation" type="object">
+  Recalculated coupon discount data.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/orders/42" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "shipping_total": 500,
+    "total_amount": 6498,
+    "payment_status": "partially_paid"
+  }'
+```
+
+---
+
+## Delete order
+
+Permanently deletes an order and all associated data (transactions, items, addresses, coupons).
+
+```
+DELETE /?fluentcart-api/orders/{order_id}
+```
+
+**Required permission:** `orders/delete`
+
+### Path parameters
+
+<ParamField path="order_id" type="integer" required>
+  ID of the order to delete.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+<ResponseField name="data" type="object">
+  <Expandable title="data fields">
+    <ResponseField name="order_id" type="integer">Deleted order ID.</ResponseField>
+    <ResponseField name="invoice_no" type="string">Invoice number of the deleted order.</ResponseField>
+    <ResponseField name="status" type="string">`success` or `error`.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl -X DELETE "https://example.com/?fluentcart-api/orders/42" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123"
+```
+
+---
+
+## Update order statuses
+
+Updates the order status, payment status, or shipping status fields.
+
+```
+PUT /?fluentcart-api/orders/{order}/statuses
+```
+
+**Required permission:** `orders/manage_statuses`
+
+### Path parameters
+
+<ParamField path="order" type="integer" required>
+  Order ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="statuses" type="object" required>
+  Object containing one or more status keys to update.
+  <Expandable title="statuses fields">
+    <ParamField body="statuses.order_status" type="string">
+      New order status: `processing`, `completed`, `on-hold`, `canceled`, `failed`.
+    </ParamField>
+    <ParamField body="statuses.payment_status" type="string">
+      New payment status.
+    </ParamField>
+    <ParamField body="statuses.shipping_status" type="string">
+      New shipping status: `unshipped`, `shipped`, `delivered`, `unshippable`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="action" type="string">
+  Context hint for the status update, e.g., `change_order_status`.
+</ParamField>
+
+<ParamField body="manage_stock" type="string">
+  Whether to adjust inventory when status changes. Pass `yes` to enable.
+</ParamField>
+
+### Example
+
+```bash
+curl -X PUT "https://example.com/?fluentcart-api/orders/42/statuses" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "statuses": { "order_status": "completed" },
+    "action": "change_order_status",
+    "manage_stock": "yes"
+  }'
+```
+
+---
+
+## Mark order as paid
+
+Records a manual payment for an unpaid or partially paid order.
+
+```
+POST /?fluentcart-api/orders/{order}/mark-as-paid
+```
+
+**Required permission:** `orders/manage`
+
+### Path parameters
+
+<ParamField path="order" type="integer" required>
+  Order ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="payment_method" type="string" required>
+  Payment method key used for the manual payment (e.g., `bank_transfer`, `cash`).
+</ParamField>
+
+<ParamField body="vendor_charge_id" type="string">
+  External reference or transaction ID from your payment processor.
+</ParamField>
+
+<ParamField body="transaction_type" type="string">
+  Transaction type context.
+</ParamField>
+
+<ParamField body="mark_paid_note" type="string">
+  Admin note to attach to the order.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/orders/42/mark-as-paid" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "payment_method": "bank_transfer",
+    "vendor_charge_id": "TXN-20240415",
+    "mark_paid_note": "Bank transfer received on 2024-04-15"
+  }'
+```
+
+---
+
+## Refund order
+
+Issues a refund for a specific transaction on an order.
+
+```
+POST /?fluentcart-api/orders/{order_id}/refund
+```
+
+**Required permission:** `orders/can_refund`
+
+### Path parameters
+
+<ParamField path="order_id" type="integer" required>
+  Order ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="refund_info" type="object" required>
+  Refund details.
+  <Expandable title="refund_info fields">
+    <ParamField body="refund_info.transaction_id" type="integer" required>
+      ID of the transaction to refund from `fct_order_transactions.id`.
+    </ParamField>
+    <ParamField body="refund_info.amount" type="number" required>
+      Refund amount in currency units (e.g., `29.99`). Converted to cents internally.
+    </ParamField>
+    <ParamField body="refund_info.cancelSubscription" type="string">
+      Pass `"true"` to also cancel the associated subscription at the gateway.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response fields
+
+<ResponseField name="fluent_cart_refund" type="object">
+  Result of the internal refund record.
+  <Expandable title="fluent_cart_refund fields">
+    <ResponseField name="status" type="string">`success` or `failed`.</ResponseField>
+    <ResponseField name="message" type="string">Status message.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="gateway_refund" type="object">
+  Result of the gateway-side refund attempt.
+  <Expandable title="gateway_refund fields">
+    <ResponseField name="status" type="string">`success` or `failed`.</ResponseField>
+    <ResponseField name="message" type="string">Status message from the gateway.</ResponseField>
+  </Expandable>
+</ResponseField>
+<ResponseField name="subscription_cancel" type="object">
+  Present only when `cancelSubscription` is `"true"`.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/orders/42/refund" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "refund_info": {
+      "transaction_id": 15,
+      "amount": 29.99
+    }
+  }'
+```
+
+---
+
+## Update order address
+
+Updates the billing or shipping address attached to an order.
+
+```
+PUT /?fluentcart-api/orders/{order}/address/{id}
+```
+
+**Required permission:** `orders/manage`
+
+### Path parameters
+
+<ParamField path="order" type="integer" required>
+  Order ID.
+</ParamField>
+
+<ParamField path="id" type="integer" required>
+  Address record ID from `fct_order_addresses.id`.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="type" type="string">
+  `billing` or `shipping`.
+</ParamField>
+
+<ParamField body="name" type="string">
+  Full name on the address.
+</ParamField>
+
+<ParamField body="address_1" type="string">
+  Primary address line.
+</ParamField>
+
+<ParamField body="address_2" type="string">
+  Secondary address line.
+</ParamField>
+
+<ParamField body="city" type="string">City.</ParamField>
+<ParamField body="state" type="string">State or region.</ParamField>
+<ParamField body="postcode" type="string">Postal code.</ParamField>
+<ParamField body="country" type="string">ISO country code (e.g., `US`).</ParamField>
+
+### Example
+
+```bash
+curl -X PUT "https://example.com/?fluentcart-api/orders/42/address/3" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "type": "billing",
+    "name": "Jane Doe",
+    "address_1": "123 Main St",
+    "city": "Austin",
+    "state": "TX",
+    "postcode": "78701",
+    "country": "US"
+  }'
+```
+
+---
+
+## Change order customer
+
+Reassigns an order (and all connected renewals/subscriptions) to a different customer.
+
+```
+POST /?fluentcart-api/orders/{order_id}/change-customer
+```
+
+**Required permission:** `orders/manage`
+
+### Path parameters
+
+<ParamField path="order_id" type="integer" required>
+  Order ID.
+</ParamField>
+
+### Body parameters
+
+<ParamField body="customer_id" type="integer" required>
+  ID of the new customer from `fct_customers.id`.
+</ParamField>
+
+### Response fields
+
+<ResponseField name="message" type="string">
+  Confirmation message.
+</ResponseField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/orders/42/change-customer" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{ "customer_id": 8 }'
+```
+
+---
+
+## Bulk actions
+
+Performs a bulk operation across multiple orders.
+
+```
+POST /?fluentcart-api/orders/do-bulk-action
+```
+
+**Required permission:** `orders/manage`
+
+### Body parameters
+
+<ParamField body="action" type="string" required>
+  The bulk action to perform. Supported values:
+  - `delete_orders` — permanently delete the selected orders
+  - `change_order_status` — update order status for all selected orders
+  - `change_payment_status` — update payment status for all selected orders
+  - `capture_payments` — attempt to capture authorized payments
+</ParamField>
+
+<ParamField body="order_ids" type="array" required>
+  Array of order IDs to apply the action to.
+</ParamField>
+
+<ParamField body="new_status" type="string">
+  Required when `action` is `change_order_status` or `change_payment_status`. The target status string.
+</ParamField>
+
+<ParamField body="manage_stock" type="string">
+  Pass `yes` to adjust inventory when changing order status.
+</ParamField>
+
+### Example
+
+```bash
+curl -X POST "https://example.com/?fluentcart-api/orders/do-bulk-action" \
+  -H "Cookie: wordpress_logged_in_..." \
+  -H "X-WP-Nonce: abc123" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "action": "change_order_status",
+    "order_ids": [42, 43, 44],
+    "new_status": "completed",
+    "manage_stock": "yes"
+  }'
+```
